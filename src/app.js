@@ -1,0 +1,281 @@
+import { h, render } from 'preact';
+import { useEffect, useReducer, useState } from 'preact/hooks';
+import htm from 'htm';
+import * as store from './store.js';
+import * as t from './training.js';
+
+const html = htm.bind(h);
+const { state } = store;
+const go = (path) => { location.hash = path; };
+
+function useRerender() {
+  const [, force] = useReducer((n) => n + 1, 0);
+  useEffect(() => {
+    const visible = () => document.visibilityState === 'visible' && force();
+    const route = () => { scrollTo(0, 0); force(); };
+    const off = store.subscribe(force);
+    addEventListener('hashchange', route);
+    document.addEventListener('visibilitychange', visible); // neuer Tag, wenn die App offen blieb
+    force();
+    return () => { off(); removeEventListener('hashchange', route); document.removeEventListener('visibilitychange', visible); };
+  }, []);
+}
+
+function App() {
+  useRerender();
+  const error = state.error && html`<div class="error" role="alert"><span>${state.error}</span><button onClick=${() => store.setError(null)}>Schließen</button></div>`;
+  return html`${error}<${Page} />`;
+}
+
+function Page() {
+  if (state.phase === 'loading') return html`<main class="center"><p class="muted">Lädt …</p></main>`;
+  if (state.phase === 'failed') return html`<main class="center"><p>Die App konnte nicht starten. Lade die Seite neu.</p></main>`;
+  if (state.phase === 'login') return html`<${Login} />`;
+  const [page, id, sub] = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
+  if (page === 'neu') return html`<${MachineForm} key="neu" name=${id ?? ''} />`;
+  if (page === 'mehr') return html`<${More} />`;
+  if (page === 'g') {
+    const machine = state.machines[id];
+    if (!machine) return html`<${Head} title="Gerät nicht gefunden" back="/" /><main />`;
+    if (sub === 'bearbeiten') return html`<${MachineForm} key=${id} machine=${machine} />`;
+    const today = t.isoDate();
+    const date = /^\d{4}-\d\d-\d\d$/.test(sub ?? '') && sub <= today ? sub : today;
+    return html`<${Machine} key=${id + date} machine=${machine} date=${date} today=${today} />`;
+  }
+  return html`<${Home} />`;
+}
+
+const Head = ({ title, back, children }) => html`<header>
+  ${back != null && html`<a class="icon" href=${'#' + back} aria-label="Zurück"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" /></svg></a>`}
+  <h1>${title}</h1>${children}
+</header>`;
+
+function Login() {
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+  const run = async (fn, ok) => {
+    setBusy(true); setMessage('');
+    try { await fn(); setMessage(ok ?? ''); }
+    catch (e) {
+      setMessage({
+        'auth/network-request-failed': 'Keine Verbindung. Zum Anmelden brauchst du Internet.',
+        'auth/too-many-requests': 'Zu viele Versuche. Warte ein paar Minuten.',
+      }[e.code] ?? 'E-Mail-Adresse oder Passwort stimmt nicht.');
+    }
+    setBusy(false);
+  };
+  const submit = (e) => {
+    e.preventDefault();
+    const f = e.target.elements;
+    run(() => store.login(f.email.value.trim(), f.password.value));
+  };
+  const forgot = (e) => {
+    const field = e.target.form.elements.email;
+    if (field.reportValidity()) run(() => store.resetPassword(field.value.trim()), 'Falls es das Konto gibt, bekommst du gleich eine E-Mail.');
+  };
+  return html`<main class="center"><form onSubmit=${submit}>
+    <h1>Trainingslog</h1>
+    <label>E-Mail<input name="email" type="email" autocomplete="username" required /></label>
+    <label>Passwort<input name="password" type="password" autocomplete="current-password" required /></label>
+    <p role="status">${message}</p>
+    <button class="primary" disabled=${busy}>Anmelden</button>
+    <button type="button" class="link" disabled=${busy} onClick=${forgot}>Passwort vergessen</button>
+  </form></main>`;
+}
+
+function Home() {
+  const [query, setQuery] = useState('');
+  const today = t.isoDate();
+  const q = t.nameKey(query);
+  const all = Object.values(state.machines).sort((a, b) => a.name.localeCompare(b.name, 'de', { numeric: true }));
+  const found = all.filter((m) => t.nameKey(`${m.name} ${m.note}`).includes(q));
+  const isToday = (m) => t.doneSets(state.entries[t.entryId(m.id, today)]).length > 0;
+  const row = (m) => {
+    const last = t.historyOf(state.entries, m.id)[0];
+    return html`<li key=${m.id}><a href=${`#/g/${m.id}`}>
+      <strong>${m.name}</strong>
+      <span class="muted">${last ? `${t.describe(t.doneSets(last))}, ${t.daysAgo(last.date, today)}` : 'Noch nicht trainiert'}</span>
+    </a></li>`;
+  };
+  const trained = found.filter(isToday);
+  const rest = found.filter((m) => !isToday(m));
+  const exact = all.some((m) => t.nameKey(m.name) === q);
+  return html`<${Head} title="Trainingslog"><a class="text" href="#/mehr">Mehr</a><//>
+  <main>
+    ${state.local && html`<p class="notice">Testbetrieb: Deine Daten liegen nur in diesem Browser.</p>`}
+    ${state.pending && html`<p class="notice" role="status">Gespeichert auf diesem Gerät. Wird abgeglichen, sobald du Empfang hast.</p>`}
+    ${all.length > 0 && html`<input type="search" aria-label="Gerät suchen" placeholder="Gerät suchen" value=${query} onInput=${(e) => setQuery(e.target.value)} />`}
+    ${!all.length && html`<div class="empty"><p>Leg dein erstes Gerät an. Am besten mit dem Namen, der im Studio draufsteht.</p></div>`}
+    ${rest.length > 0 && html`${trained.length > 0 && html`<h2>Noch offen</h2>`}<ul class="list">${rest.map(row)}</ul>`}
+    ${trained.length > 0 && html`<h2>Heute trainiert</h2><ul class="list trained">${trained.map(row)}</ul>`}
+    ${all.length > 0 && !found.length && html`<p class="muted">Kein Gerät gefunden.</p>`}
+  </main>
+  <footer><a class="primary" href=${'#/neu' + (q && !exact && !found.length ? '/' + encodeURIComponent(query.trim()) : '')}>${q && !found.length ? `„${query.trim()}“ anlegen` : 'Neues Gerät'}</a></footer>`;
+}
+
+// Text bleibt beim Tippen unangetastet, übernommen wird beim Verlassen des Felds.
+function NumField({ value, onCommit, integer, label }) {
+  const [draft, setDraft] = useState(null);
+  const commit = () => {
+    if (draft == null) return;
+    const n = t.parseNum(draft, { integer });
+    if (n != null || !draft.trim()) onCommit(n);
+    setDraft(null);
+  };
+  return html`<input class="num" inputmode=${integer ? 'numeric' : 'decimal'} autocomplete="off" aria-label=${label}
+    value=${draft ?? t.num(value)} onFocus=${(e) => { setDraft(e.target.value); const el = e.target; setTimeout(() => el.select?.()); }}
+    onInput=${(e) => setDraft(e.target.value)} onBlur=${commit}
+    onKeyDown=${(e) => e.key === 'Enter' && e.target.blur()} />`;
+}
+
+const Stepper = ({ value, step, integer, label, onCommit }) => html`<div class="stepper" role="group" aria-label=${label}>
+  <button aria-label=${`${label} verringern`} onClick=${() => onCommit(Math.max(0, t.round((value ?? 0) - step)))}>−</button>
+  <${NumField} value=${value} integer=${integer} label=${label} onCommit=${onCommit} />
+  <button aria-label=${`${label} erhöhen`} onClick=${() => onCommit(t.round((value ?? 0) + step))}>+</button>
+</div>`;
+
+function Machine({ machine: m, date, today }) {
+  const [hint, setHint] = useState('');
+  const id = t.entryId(m.id, date);
+  const last = t.lastBefore(state.entries, m.id, date);
+  const current = () => state.entries[id]?.sets ?? t.startSets(m, last);
+  const sets = current();
+  const target = t.goal(m, last);
+  const save = (next) => { setHint(''); store.put('entries', { id, machineId: m.id, date, sets: next }); };
+  const change = (i, field, value) => {
+    const now = current();
+    const old = now[i][field];
+    save(now.map((s, j) => {
+      if (j === i) return { ...s, [field]: value, done: s.done && value != null };
+      // Folgesätze mit demselben Gewicht ziehen mit, solange sie offen sind
+      const follows = j > i && !s.done && s[field] === old && (field === 'w' || old == null);
+      return follows ? { ...s, [field]: value } : s;
+    }));
+  };
+  const toggle = (i) => {
+    const s = current()[i];
+    if (!s.done && (s.w == null || !s.r)) return setHint('Trag zuerst Gewicht und Wiederholungen ein. Ohne Zusatzgewicht nimm 0 kg.');
+    save(current().map((x, j) => (j === i ? { ...x, done: !x.done } : x)));
+  };
+  const applyGoal = () => save(current().length > target.sets.length || current().some((s) => s.done)
+    ? current().map((s, i) => (s.done || !target.sets[i] ? s : target.sets[i])) : target.sets);
+  const history = t.historyOf(state.entries, m.id).filter((e) => e.date !== date);
+  const allDone = sets.length > 0 && sets.every((s) => s.done);
+
+  return html`<${Head} title=${m.name} back="/"><a class="text" href=${`#/g/${m.id}/bearbeiten`}>Bearbeiten</a><//>
+  <main>
+    ${date !== today && html`<p class="notice">Eintrag vom ${t.formatDate(date)}. <a href=${`#/g/${m.id}`}>Zu heute</a></p>`}
+    ${m.note && html`<p class="note">${m.note}</p>`}
+    ${last ? html`<section class="compare">
+      <div><h2>Letztes Mal</h2><p class="big">${t.describe(t.doneSets(last))}</p><p class="muted">${t.daysAgo(last.date, today)}</p></div>
+      <div><h2>Ziel</h2><p class="big">${t.describe(target.sets)}</p>
+        <p class="muted">${target.kind === 'weight' ? 'Alle Sätze geschafft, also mehr Gewicht.' : `Bis ${m.repMax} Wiederholungen steigern, dann mehr Gewicht.`}</p>
+        <button class="secondary" onClick=${applyGoal} disabled=${allDone}>Ziel eintragen</button></div>
+    </section>` : html`<p class="muted">Erstes Mal an diesem Gerät. Trag ein, womit du startest.</p>`}
+    <section>
+      <div class="set labels" aria-hidden="true"><span>Gewicht in kg</span><span>Wiederholungen</span><span>Satz</span></div>
+      ${sets.map((s, i) => html`<div class=${'set' + (s.done ? ' done' : '')} key=${i}>
+        <${Stepper} value=${s.w} step=${m.step} label=${`Satz ${i + 1}, Gewicht`} onCommit=${(v) => change(i, 'w', v)} />
+        <${Stepper} value=${s.r} step=${1} integer label=${`Satz ${i + 1}, Wiederholungen`} onCommit=${(v) => change(i, 'r', v)} />
+        <button class="check" aria-pressed=${s.done} aria-label=${`Satz ${i + 1} geschafft`} onClick=${() => toggle(i)}>
+          ${s.done ? html`<svg viewBox="0 0 24 24"><path d="M5 12.5l5 5L19 7" /></svg>` : i + 1}</button>
+      </div>`)}
+      <p class="hint" role="status">${hint}</p>
+      <div class="row">
+        <button class="secondary" onClick=${() => { const now = current(); save([...now, now.length ? { ...now.at(-1), done: false } : { w: null, r: null, done: false }]); }}>Satz dazu</button>
+        <button class="secondary" disabled=${sets.length < 2 || sets.at(-1).done} onClick=${() => save(current().slice(0, -1))}>Letzten Satz weg</button>
+      </div>
+    </section>
+    <section>
+      <h2>Verlauf</h2>
+      ${history.length ? html`<ul class="list">${history.map((e) => html`<li key=${e.id}><a href=${`#/g/${m.id}/${e.date}`}>
+        <strong>${t.describe(t.doneSets(e))}</strong><span class="muted">${t.formatDate(e.date)}</span></a></li>`)}</ul>`
+        : html`<p class="muted">Hier erscheinen deine früheren Trainings.</p>`}
+      <label class="inline">Anderen Tag nachtragen
+        <input type="date" max=${today} onChange=${(e) => e.target.value && e.target.value <= today && go(`/g/${m.id}/${e.target.value}`)} /></label>
+      ${state.entries[id] && html`<button class="link danger" onClick=${() => {
+        if (confirm(`Eintrag vom ${t.formatDate(date)} löschen?`)) store.remove('entries', id);
+      }}>Eintrag vom ${t.formatDate(date)} löschen</button>`}
+    </section>
+  </main>`;
+}
+
+function MachineForm({ machine, name }) {
+  const [error, setError] = useState('');
+  const m = machine ?? { name, note: '', sets: 3, repMin: 8, repMax: 12, step: 2.5 };
+  const submit = (e) => {
+    e.preventDefault();
+    const f = e.target.elements;
+    const title = f.title.value.trim().replace(/\s+/g, ' ');
+    const twin = Object.values(state.machines).find((x) => x.id !== machine?.id && t.nameKey(x.name) === t.nameKey(title));
+    const [sets, repMin, repMax] = ['sets', 'repMin', 'repMax'].map((k) => t.parseNum(f[k].value, { integer: true }));
+    const step = t.parseNum(f.step.value);
+    if (!title) return setError('Gib dem Gerät einen Namen.');
+    if (twin) return setError(`„${twin.name}“ gibt es schon. Nimm einen anderen Namen, zum Beispiel mit der Gerätenummer.`);
+    if (!sets || sets > 20) return setError('Trag 1 bis 20 Sätze ein.');
+    if (!repMin || !repMax || repMin > repMax) return setError('Die Wiederholungen müssen von klein nach groß gehen, zum Beispiel 8 bis 12.');
+    if (!step) return setError('Der Gewichtsschritt muss größer als 0 sein.');
+    const id = machine?.id ?? store.newId();
+    store.put('machines', { id, name: title, note: f.note.value.trim(), sets, repMin, repMax, step });
+    go(`/g/${id}`);
+  };
+  const del = () => {
+    const entries = Object.values(state.entries).filter((e) => e.machineId === machine.id);
+    if (!confirm(`„${machine.name}“ mit dem gesamten Verlauf löschen? Das kannst du nicht rückgängig machen.`)) return;
+    go('/');
+    entries.forEach((e) => store.remove('entries', e.id));
+    store.remove('machines', machine.id);
+  };
+  return html`<${Head} title=${machine ? 'Gerät bearbeiten' : 'Neues Gerät'} back=${machine ? `/g/${machine.id}` : '/'} />
+  <main><form onSubmit=${submit}>
+    <label>Name<input name="title" defaultValue=${m.name} maxlength="60" autocomplete="off" placeholder="z. B. Beinpresse 14" /></label>
+    <label>Notiz<input name="note" defaultValue=${m.note} maxlength="200" autocomplete="off" placeholder="z. B. Sitz auf Stufe 4" /></label>
+    <div class="pair">
+      <label>Sätze<input name="sets" inputmode="numeric" defaultValue=${m.sets} /></label>
+      <label>Gewichtsschritt in kg<input name="step" inputmode="decimal" defaultValue=${t.num(m.step)} /></label>
+      <label>Wiederholungen von<input name="repMin" inputmode="numeric" defaultValue=${m.repMin} /></label>
+      <label>bis<input name="repMax" inputmode="numeric" defaultValue=${m.repMax} /></label>
+    </div>
+    <p class="hint" role="alert">${error}</p>
+    <button class="primary">Speichern</button>
+    ${machine && html`<button type="button" class="link danger" onClick=${del}>Gerät löschen</button>`}
+  </form></main>`;
+}
+
+function More() {
+  const [message, setMessage] = useState('');
+  const download = () => {
+    const data = { app: 'trainingslog', version: 1, machines: Object.values(state.machines), entries: Object.values(state.entries) };
+    const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }));
+    Object.assign(document.createElement('a'), { href: url, download: `trainingslog-${t.isoDate()}.json` }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  };
+  const upload = async (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const plan = t.planImport(JSON.parse(await file.text()), state);
+      plan.machines.forEach((m) => store.put('machines', m));
+      plan.entries.forEach((x) => store.put('entries', x));
+      setMessage(`Übernommen: ${plan.machines.length} neue Geräte und ${plan.entries.length} neue Einträge.`);
+    } catch (err) {
+      setMessage(err instanceof SyntaxError ? 'Die Datei ist nicht lesbar.' : err.message);
+    }
+  };
+  const logout = () => {
+    if (!state.pending || confirm('Einige Einträge sind noch nicht abgeglichen. Trotzdem abmelden?')) store.logout();
+  };
+  return html`<${Head} title="Mehr" back="/" /><main>
+    <section><h2>Sicherung</h2>
+      <p>Lade ab und zu eine Kopie deiner Daten herunter. Beim Einlesen wird nur ergänzt, was fehlt.</p>
+      <div class="row"><button class="secondary" onClick=${download}>Herunterladen</button>
+      <label class="secondary file">Einlesen<input type="file" accept="application/json,.json" onChange=${upload} /></label></div>
+      <p role="status">${message}</p></section>
+    ${!state.local && html`<section><h2>Konto</h2><p>${state.user.email}</p><button class="secondary" onClick=${logout}>Abmelden</button></section>`}
+  </main>`;
+}
+
+render(html`<${App} />`, document.getElementById('app'));
+store.init();
+if ('serviceWorker' in navigator && !EMULATOR) navigator.serviceWorker.register('./sw.js');

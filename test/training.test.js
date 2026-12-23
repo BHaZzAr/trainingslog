@@ -1,0 +1,45 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as t from '../src/training.js';
+
+const m = { id: 'a', name: 'Beinpresse', note: '', sets: 3, repMin: 8, repMax: 12, step: 2.5 };
+const e = (date, ...sets) => ({ id: `a_${date}`, machineId: 'a', date, sets: sets.map(([w, r, done = true]) => ({ w, r, done })) });
+const wr = (g) => g.sets.map((s) => [s.w, s.r]);
+
+test('mehr Wiederholungen, solange nicht alle Sätze oben sind', () => {
+  const g = t.goal(m, e('2026-01-01', [50, 12], [50, 11], [50, 10]));
+  assert.equal(g.kind, 'reps');
+  assert.deepEqual(wr(g), [[50, 12], [50, 12], [50, 11]]);
+});
+test('mehr Gewicht, wenn alle Sätze oben sind, auch bei wechselnden Gewichten', () => {
+  const g = t.goal(m, e('2026-01-01', [50, 12], [55, 12], [60, 13]));
+  assert.equal(g.kind, 'weight');
+  assert.deepEqual(wr(g), [[52.5, 8], [57.5, 8], [62.5, 8]]);
+});
+test('zu wenige Sätze ergeben kein höheres Gewicht', () => {
+  assert.deepEqual(wr(t.goal(m, e('2026-01-01', [50, 12], [50, 12], [50, 12, false]))), [[50, 12], [50, 12], [50, 12]]);
+});
+test('ohne frühere Sätze kein Ziel, aber leere Vorbelegung', () => {
+  assert.equal(t.goal(m, null), null);
+  assert.equal(t.startSets(m, null).length, 3);
+});
+test('letztes Training ignoriert nicht abgehakte Tage und den Tag selbst', () => {
+  const entries = Object.fromEntries([e('2026-01-01', [50, 8]), e('2026-01-03', [55, 8, false]), e('2026-01-05', [60, 8])].map((x) => [x.id, x]));
+  assert.equal(t.lastBefore(entries, 'a', '2026-01-05').date, '2026-01-01');
+});
+test('Zahlen mit Komma', () => {
+  assert.equal(t.parseNum('52,5'), 52.5);
+  assert.equal(t.parseNum('0'), 0);
+  for (const bad of ['', 'abc', '-5', '1,2,3']) assert.equal(t.parseNum(bad), null);
+  assert.equal(t.num(52.5), '52,5');
+});
+test('Namen gelten unabhängig von Groß- und Leerschreibung als gleich', () => {
+  assert.equal(t.nameKey('  Beinpresse   2 '), t.nameKey('beinpresse 2'));
+});
+test('Import ergänzt Fehlendes und führt gleichnamige Geräte zusammen', () => {
+  const state = { machines: { x: { ...m, id: 'x' } }, entries: { 'x_2026-01-01': { ...e('2026-01-01', [99, 9]), machineId: 'x' } } };
+  const p = t.planImport({ app: 'trainingslog', machines: [m], entries: [e('2026-01-01', [1, 1]), e('2026-01-02', [2, 2])] }, state);
+  assert.equal(p.machines.length, 0);
+  assert.deepEqual(p.entries.map((x) => x.id), ['x_2026-01-02']);
+  assert.throws(() => t.planImport({ foo: 1 }, state));
+});
