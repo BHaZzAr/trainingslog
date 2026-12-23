@@ -62,3 +62,5 @@ select { appearance:auto; }
 .prompt { position:fixed; bottom:0; left:0; right:0; max-width:34rem; margin:auto; padding:.75rem 1rem calc(1rem + env(safe-area-inset-bottom)); background:var(--card); border-top:3px solid var(--pin); }
 .prompt-head { display:flex; align-items:center; justify-content:space-between; }
 .prompt .place select, .prompt .place input { background:var(--bg); }
+.fail { display:grid; place-items:center; font-weight:600; color:var(--muted); }
+.wide { grid-column:1 / -1; }

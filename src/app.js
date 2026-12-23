@@ -266,7 +266,8 @@ function Machine({ machine: m, date, today }) {
   const [hint, setHint] = useState('');
   const id = t.entryId(m.id, date);
   const last = t.lastBefore(state.entries, m.id, date);
-  const current = () => state.entries[id]?.sets ?? t.startSets(m, last);
+  const lastFail = t.lastFailBefore(state.entries, m.id, date);
+  const current = () => state.entries[id]?.sets ?? t.startSets(m, last, lastFail);
   const sets = current();
   const target = t.goal(m, last);
   const save = (next) => {
@@ -283,17 +284,35 @@ function Machine({ machine: m, date, today }) {
     save(now.map((s, j) => {
       if (j === i) return { ...s, [field]: value, done: s.done && value != null };
       // Folgesätze mit demselben Gewicht ziehen mit, solange sie offen sind
-      const follows = j > i && !s.done && s[field] === old && (field === 'w' || old == null);
+      const follows = j > i && !s.done && !s.fail === !now[i].fail && s[field] === old && (field === 'w' || old == null);
       return follows ? { ...s, [field]: value } : s;
     }));
   };
   const toggle = (i) => {
     const s = current()[i];
-    if (!s.done && (s.w == null || !s.r)) return setHint('Trag zuerst Gewicht und Wiederholungen ein. Ohne Zusatzgewicht nimm 0 kg.');
+    if (!s.done && s.fail && s.w == null) return setHint('Trag zuerst das Gewicht ein.');
+    if (!s.done && !s.fail && (s.w == null || !s.r)) return setHint('Trag zuerst Gewicht und Wiederholungen ein. Ohne Zusatzgewicht nimm 0 kg.');
     save(current().map((x, j) => (j === i ? { ...x, done: !x.done } : x)));
   };
-  const applyGoal = () => save(current().length > target.sets.length || current().some((s) => s.done)
-    ? current().map((s, i) => (s.done || !target.sets[i] ? s : target.sets[i])) : target.sets);
+  const applyGoal = () => {
+    const normal = current().filter((s) => !s.fail);
+    const next = normal.map((s, i) => (s.done || !target.sets[i] ? s : target.sets[i]));
+    save([...next, ...target.sets.slice(normal.length), ...current().filter((s) => s.fail)]);
+  };
+  // Sätze bis Versagen stehen immer am Ende
+  const addSet = () => {
+    const normal = current().filter((s) => !s.fail);
+    save([...normal, normal.length ? { ...normal.at(-1), done: false } : { w: null, r: null, done: false }, ...current().filter((s) => s.fail)]);
+  };
+  const removeOpen = () => {
+    const index = current().findLastIndex((s) => !s.done);
+    if (index >= 0) save(current().filter((_, i) => i !== index));
+  };
+  const addFail = () => {
+    const now = current();
+    const kept = now.every((s) => !s.done && s.w == null) ? [] : now;
+    save([...kept, t.failSet(kept.findLast((s) => s.fail)?.w ?? t.failSets(lastFail)[0]?.w ?? null)]);
+  };
   const history = t.historyOf(state.entries, m.id).filter((e) => e.date !== date);
   const allDone = sets.length > 0 && sets.every((s) => s.done);
 
@@ -302,23 +321,26 @@ function Machine({ machine: m, date, today }) {
     ${date !== today && html`<p class="notice">Eintrag vom ${t.formatDate(date)}. <a href=${`#/g/${m.id}`}>Zu heute</a></p>`}
     ${m.note && html`<p class="note">${m.note}</p>`}
     ${last ? html`<section class="compare">
-      <div><h2>Letztes Mal</h2><p class="big">${t.describe(t.doneSets(last))}</p><p class="muted">${t.daysAgo(last.date, today)}</p></div>
+      <div><h2>Letztes Mal</h2><p class="big">${t.describe(t.workSets(last))}</p><p class="muted">${t.daysAgo(last.date, today)}</p></div>
       <div><h2>Ziel</h2><p class="big">${t.describe(target.sets)}</p>
         <p class="muted">${target.kind === 'weight' ? 'Alle Sätze geschafft, also mehr Gewicht.' : `Bis ${m.repMax} Wiederholungen steigern, dann mehr Gewicht.`}</p>
         <button class="secondary" onClick=${applyGoal} disabled=${allDone}>Ziel eintragen</button></div>
-    </section>` : html`<p class="muted">Erstes Mal an diesem Gerät. Trag ein, womit du startest.</p>`}
+    </section>` : lastFail ? html`<p class="muted">Letztes Mal ${t.describe(t.failSets(lastFail))}, ${t.daysAgo(lastFail.date, today)}</p>`
+      : html`<p class="muted">Erstes Mal an diesem Gerät. Trag ein, womit du startest.</p>`}
     <section>
       <div class="set labels" aria-hidden="true"><span>Gewicht in kg</span><span>Wiederholungen</span><span>Satz</span></div>
       ${sets.map((s, i) => html`<div class=${'set' + (s.done ? ' done' : '')} key=${i}>
         <${Stepper} value=${s.w} step=${m.step} label=${`Satz ${i + 1}, Gewicht`} onCommit=${(v) => change(i, 'w', v)} />
-        <${Stepper} value=${s.r} step=${1} integer label=${`Satz ${i + 1}, Wiederholungen`} onCommit=${(v) => change(i, 'r', v)} />
+        ${s.fail ? html`<span class="fail">bis Versagen</span>`
+          : html`<${Stepper} value=${s.r} step=${1} integer label=${`Satz ${i + 1}, Wiederholungen`} onCommit=${(v) => change(i, 'r', v)} />`}
         <button class="check" aria-pressed=${s.done} aria-label=${`Satz ${i + 1} geschafft`} onClick=${() => toggle(i)}>
           ${s.done ? html`<svg viewBox="0 0 24 24"><path d="M5 12.5l5 5L19 7" /></svg>` : i + 1}</button>
       </div>`)}
       <p class="hint" role="status">${hint}</p>
       <div class="row">
-        <button class="secondary" onClick=${() => { const now = current(); save([...now, now.length ? { ...now.at(-1), done: false } : { w: null, r: null, done: false }]); }}>Satz dazu</button>
-        <button class="secondary" disabled=${sets.length < 2 || sets.at(-1).done} onClick=${() => save(current().slice(0, -1))}>Letzten Satz weg</button>
+        <button class="secondary" onClick=${addSet}>Satz dazu</button>
+        <button class="secondary" disabled=${sets.length < 2 || allDone} onClick=${removeOpen}>Offenen Satz weg</button>
+        <button class="secondary wide" onClick=${addFail}>Satz bis Versagen</button>
       </div>
     </section>
     <section>

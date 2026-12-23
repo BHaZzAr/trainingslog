@@ -16,6 +16,10 @@ export function parseNum(text, { integer = false } = {}) {
 }
 
 export const doneSets = (entry) => (entry?.sets ?? []).filter((s) => s.done);
+// Sätze bis Versagen (fail) haben nur ein Gewicht. Sie werden dokumentiert, zählen aber nicht für Ziel und Auswertung.
+export const workSets = (entry) => doneSets(entry).filter((s) => !s.fail);
+export const failSets = (entry) => doneSets(entry).filter((s) => s.fail);
+export const failSet = (w) => ({ w, r: null, done: false, fail: true });
 export const entryId = (machineId, date) => `${machineId}_${date}`;
 
 // Abgehakte Einträge eines Geräts, neueste zuerst
@@ -25,7 +29,10 @@ export const historyOf = (entries, machineId) =>
     .sort((a, b) => b.date.localeCompare(a.date));
 
 export const lastBefore = (entries, machineId, date) =>
-  historyOf(entries, machineId).find((e) => e.date < date) ?? null;
+  historyOf(entries, machineId).find((e) => e.date < date && workSets(e).length) ?? null;
+
+export const lastFailBefore = (entries, machineId, date) =>
+  historyOf(entries, machineId).find((e) => e.date < date && failSets(e).length) ?? null;
 
 const fill = (sets, count) => {
   const out = sets.map((s) => ({ w: s.w, r: s.r, done: false }));
@@ -34,11 +41,12 @@ const fill = (sets, count) => {
 };
 
 // Vorbelegung: Werte vom letzten Mal, noch nicht abgehakt
-export const startSets = (machine, last) => fill(doneSets(last), machine.sets);
+export const startSets = (machine, last, lastFail = null) =>
+  !last && lastFail ? failSets(lastFail).map((s) => failSet(s.w)) : fill(workSets(last), machine.sets);
 
 // Alle geplanten Sätze am oberen Ende -> mehr Gewicht, sonst je Satz eine Wiederholung mehr
 export function goal(machine, last) {
-  const done = doneSets(last);
+  const done = workSets(last);
   if (!done.length) return null;
   if (done.length >= machine.sets && done.every((s) => s.r >= machine.repMax)) {
     return { kind: 'weight', sets: done.map((s) => ({ w: round(s.w + machine.step), r: machine.repMin, done: false })) };
@@ -48,6 +56,10 @@ export function goal(machine, last) {
 }
 
 export function describe(sets) {
+  const fails = sets.filter((s) => s.fail);
+  if (fails.length) {
+    return [describe(sets.filter((s) => !s.fail)), ...fails.map((s) => `${num(s.w)}\u00a0kg bis\u00a0Versagen`)].filter(Boolean).join(', ');
+  }
   if (!sets.length) return '';
   const w = sets[0].w;
   if (!sets.every((s) => s.w === w)) return sets.map((s) => `${num(s.w)}\u00a0kg\u00a0×\u00a0${s.r}`).join(', ');
@@ -136,7 +148,9 @@ export function planImport(data, state) {
     if (!machineId || !/^\d{4}-\d\d-\d\d$/.test(e.date) || !Array.isArray(e.sets)) throw new Error('Die Sicherung enthält einen beschädigten Eintrag.');
     const id = entryId(machineId, e.date);
     if (doneSets(state.entries[id]).length) continue;
-    const sets = e.sets.map((s) => ({ w: isNum(s?.w) ? s.w : null, r: isNum(s?.r) ? s.r : null, done: s?.done === true && isNum(s.w) && isNum(s.r) }));
+    const sets = e.sets.map((s) => (s?.fail === true
+      ? { ...failSet(isNum(s.w) ? s.w : null), done: s.done === true && isNum(s.w) }
+      : { w: isNum(s?.w) ? s.w : null, r: isNum(s?.r) ? s.r : null, done: s?.done === true && isNum(s.w) && isNum(s.r) }));
     entries.push({ id, machineId, date: e.date, sets });
   }
   const workouts = [];

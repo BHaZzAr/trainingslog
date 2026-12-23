@@ -62,3 +62,19 @@ test('Orte nach Häufigkeit, Import ergänzt Ort und Beginn ohne Vorhandenes zu 
   const p = t.planImport({ app: 'trainingslog', machines: [], entries: [], workouts: [{ date: '2026-01-01', name: 'Pull', place: 'A', start: '11:00' }] }, state);
   assert.deepEqual(p.workouts, [{ id: '2026-01-01', date: '2026-01-01', name: 'Push', place: 'A', start: '11:00' }]);
 });
+
+test('Sätze bis Versagen werden dokumentiert, zählen aber nicht für das Ziel', () => {
+  const f = { w: 20, r: null, done: true, fail: true };
+  const mixed = e('2026-01-02', [50, 12], [50, 12], [50, 12]);
+  mixed.sets.push(f);
+  assert.deepEqual(wr(t.goal(m, mixed)), [[52.5, 8], [52.5, 8], [52.5, 8]]);
+  assert.equal(t.startSets(m, mixed).length, 3);
+  assert.equal(t.describe(mixed.sets).replaceAll('\u00a0', ' '), '3 × 12 mit 50 kg, 20 kg bis Versagen');
+  const only = { ...e('2026-01-03'), sets: [f] };
+  const entries = { [mixed.id]: mixed, [only.id]: only };
+  assert.equal(t.lastBefore(entries, 'a', '2026-01-09').date, '2026-01-02');
+  assert.equal(t.trainings({ machines: { a: m }, entries, workouts: {} }).length, 2);
+  assert.deepEqual(t.startSets(m, null, only), [{ ...f, done: false }]);
+  const p = t.planImport({ app: 'trainingslog', machines: [m], entries: [only] }, { machines: {}, entries: {}, workouts: {} });
+  assert.deepEqual(p.entries[0].sets, [f]);
+});
