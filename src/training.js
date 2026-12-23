@@ -80,7 +80,7 @@ export const formatDay = (date) =>
   new Date(`${date}T12:00`).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' });
 
 // Ein Training umfasst alle Geräte eines Tages. workouts enthält Name, Ort, Beginn und Ende dazu.
-export const emptyWorkout = (date) => ({ id: date, date, name: '', place: '', start: '', end: '' });
+export const emptyWorkout = (date) => ({ id: date, date, name: '', place: '', start: '', end: '', finished: false });
 
 export const clock = (d = new Date()) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 
@@ -203,6 +203,7 @@ export function planImport(data, state) {
       start: old.start || validTime(w.start),
       end: old.end || validTime(w.end),
     };
+    merged.finished = old.finished || (w.finished === true && merged.end !== '' && merged.end === w.end);
     if (['name', 'place', 'start', 'end'].some((k) => merged[k] !== old[k])) workouts.push(merged);
   }
   return { machines, entries, workouts };

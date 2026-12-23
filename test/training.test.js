@@ -60,7 +60,7 @@ test('Orte nach Häufigkeit, Import ergänzt Ort und Beginn ohne Vorhandenes zu 
   assert.deepEqual(t.byUse(Object.fromEntries(list.map((x) => [x.id, x])), 'place'), ['B', 'C', 'A']);
   const state = { machines: {}, entries: {}, workouts: { '2026-01-01': { id: '2026-01-01', date: '2026-01-01', name: 'Push' } } };
   const p = t.planImport({ app: 'trainingslog', machines: [], entries: [], workouts: [{ date: '2026-01-01', name: 'Pull', place: 'A', start: '11:00', end: 'x' }] }, state);
-  assert.deepEqual(p.workouts, [{ id: '2026-01-01', date: '2026-01-01', name: 'Push', place: 'A', start: '11:00', end: '' }]);
+  assert.deepEqual(p.workouts, [{ id: '2026-01-01', date: '2026-01-01', name: 'Push', place: 'A', start: '11:00', end: '', finished: false }]);
 });
 
 test('Sätze bis Versagen werden dokumentiert, zählen aber nicht für das Ziel', () => {
@@ -116,4 +116,11 @@ test('Zeitraum und Dauer', () => {
   assert.equal(t.duration('23:30', '00:40'), '1 Std. 10 Min.');
   assert.equal(t.timeSpan({ start: '11:00', end: '' }), 'Beginn 11:00 Uhr');
   assert.equal(t.timeSpan({ start: '', end: '' }), '');
+});
+
+test('Import übernimmt ein beendetes Training samt Uhrzeit', () => {
+  const w = { id: '2026-01-01', date: '2026-01-01', name: 'Push', place: 'A', start: '11:00', end: '12:00', finished: true };
+  const plan = (workouts) => t.planImport({ app: 'trainingslog', machines: [], entries: [], workouts: [w] }, { machines: {}, entries: {}, workouts }).workouts;
+  assert.deepEqual(plan({}), [w]);
+  assert.equal(plan({ [w.id]: { ...w, name: '', end: '12:30', finished: false } })[0].finished, false);
 });
