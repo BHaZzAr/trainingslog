@@ -83,6 +83,24 @@ function Login() {
   </form></main>`;
 }
 
+function applyImport(data) {
+  const plan = t.planImport(data, state);
+  plan.machines.forEach((m) => store.put('machines', m));
+  plan.entries.forEach((e) => store.put('entries', e));
+  return plan;
+}
+
+function TestData() {
+  const data = !state.local && store.testData();
+  if (!data) return null;
+  const take = () => {
+    try { applyImport(data); store.clearTestData(); } catch (e) { store.setError(e.message); }
+  };
+  const drop = () => { if (confirm('Die Daten aus dem Testbetrieb endgültig löschen?')) store.clearTestData(); };
+  return html`<div class="notice"><p>In diesem Browser liegen noch Daten aus dem Testbetrieb (${data.machines.length} Geräte).</p>
+    <div class="row"><button class="secondary" onClick=${take}>Übernehmen</button><button class="secondary" onClick=${drop}>Löschen</button></div></div>`;
+}
+
 function Home() {
   const [query, setQuery] = useState('');
   const today = t.isoDate();
@@ -103,6 +121,7 @@ function Home() {
   return html`<${Head} title="Trainingslog"><a class="text" href="#/mehr">Mehr</a><//>
   <main>
     ${state.local && html`<p class="notice">Testbetrieb: Deine Daten liegen nur in diesem Browser.</p>`}
+    <${TestData} />
     ${state.pending && html`<p class="notice" role="status">Gespeichert auf diesem Gerät. Wird abgeglichen, sobald du Empfang hast.</p>`}
     ${all.length > 0 && html`<input type="search" aria-label="Gerät suchen" placeholder="Gerät suchen" value=${query} onInput=${(e) => setQuery(e.target.value)} />`}
     ${!all.length && html`<div class="empty"><p>Leg dein erstes Gerät an. Am besten mit dem Namen, der im Studio draufsteht.</p></div>`}
@@ -255,9 +274,7 @@ function More() {
     e.target.value = '';
     if (!file) return;
     try {
-      const plan = t.planImport(JSON.parse(await file.text()), state);
-      plan.machines.forEach((m) => store.put('machines', m));
-      plan.entries.forEach((x) => store.put('entries', x));
+      const plan = applyImport(JSON.parse(await file.text()));
       setMessage(`Übernommen: ${plan.machines.length} neue Geräte und ${plan.entries.length} neue Einträge.`);
     } catch (err) {
       setMessage(err instanceof SyntaxError ? 'Die Datei ist nicht lesbar.' : err.message);

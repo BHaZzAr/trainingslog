@@ -25,8 +25,19 @@ export const login = (email, password) => backend.login(email, password);
 export const resetPassword = (email) => backend.resetPassword(email);
 export const logout = () => backend.logout();
 
+const KEY = 'trainingslog';
+
+// Daten aus der Zeit vor der Firebase-Anbindung, die noch in diesem Browser liegen
+export function testData() {
+  try {
+    const { machines, entries } = JSON.parse(localStorage.getItem(KEY));
+    const data = { app: 'trainingslog', machines: Object.values(machines), entries: Object.values(entries) };
+    return data.machines.length ? data : null;
+  } catch { return null; }
+}
+export function clearTestData() { localStorage.removeItem(KEY); emit(); }
+
 function localBackend() {
-  const KEY = 'trainingslog';
   const read = () => {
     try { Object.assign(state, JSON.parse(localStorage.getItem(KEY)) ?? {}); }
     catch { state.error = 'Die lokalen Daten konnten nicht gelesen werden.'; }
