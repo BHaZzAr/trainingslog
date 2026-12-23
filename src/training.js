@@ -86,6 +86,8 @@ export function trainings(state) {
   const day = (date) => (days[date] ??= { ...emptyWorkout(date), ...state.workouts[date], entries: [] });
   for (const e of Object.values(state.entries)) if (doneSets(e).length && state.machines[e.machineId]) day(e.date).entries.push(e);
   for (const w of Object.values(state.workouts)) if (w.name || w.place) day(w.date);
+  // Reihenfolge, in der die Geräte trainiert wurden. Ältere Einträge ohne Angabe stehen vorn.
+  for (const d of Object.values(days)) d.entries.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
   return Object.values(days).sort((a, b) => b.date.localeCompare(a.date));
 }
 
@@ -153,11 +155,16 @@ export function planImport(data, state) {
     const machineId = ids.get(e?.machineId);
     if (!machineId || !/^\d{4}-\d\d-\d\d$/.test(e.date) || !Array.isArray(e.sets)) throw new Error('Die Sicherung enthält einen beschädigten Eintrag.');
     const id = entryId(machineId, e.date);
-    if (doneSets(state.entries[id]).length) continue;
+    const order = isNum(e.order) ? { order: e.order } : {};
+    const old = state.entries[id];
+    if (doneSets(old).length) {
+      if (old.order == null && isNum(e.order)) entries.push({ ...old, ...order });
+      continue;
+    }
     const sets = e.sets.map((s) => (s?.fail === true
       ? { ...failSet(isNum(s.w) ? s.w : null), done: s.done === true && isNum(s.w) }
       : { w: isNum(s?.w) ? s.w : null, r: isNum(s?.r) ? s.r : null, done: s?.done === true && isNum(s.w) && isNum(s.r) }));
-    entries.push({ id, machineId, date: e.date, sets });
+    entries.push({ id, machineId, date: e.date, sets, ...order });
   }
   const workouts = [];
   for (const w of data.workouts ?? []) {

@@ -66,3 +66,4 @@ svg.logo { width:44px; height:44px; fill:var(--pin); stroke:none; flex:none; }
 .today { background:var(--card); border-radius:12px; padding:1rem; } .today .big { font-size:1.35rem; } .today .primary { margin-top:1rem; }
 .more { display:inline-block; }
 .update { color:var(--ink); }
+.numbered { counter-reset:n; } .numbered li { counter-increment:n; } .numbered strong::before { content:counter(n) ". "; }

@@ -234,7 +234,6 @@ function Training({ date }) {
   const [message, setMessage] = useState('');
   const day = t.trainings(state).find((x) => x.date === date) ?? { ...t.emptyWorkout(date), ...state.workouts[date], entries: [] };
   const machineName = (e) => state.machines[e.machineId].name;
-  const byName = (a, b) => a.localeCompare(b, 'de', { numeric: true });
   const move = (to) => {
     const plan = t.planMove(state, date, to);
     if (!plan) return setMessage(`Am ${t.formatDate(to)} gibt es schon ein Training. Wähle einen anderen Tag.`);
@@ -253,13 +252,13 @@ function Training({ date }) {
   };
   const exists = day.entries.length > 0 || day.name || day.place;
   const usual = t.machinesLastTime(state, day.name, date).filter((m) => !day.entries.some((e) => e.machineId === m.id));
-  const others = Object.values(state.machines).filter((m) => !day.entries.some((e) => e.machineId === m.id)).sort((a, b) => byName(a.name, b.name));
+  const others = Object.values(state.machines).filter((m) => !day.entries.some((e) => e.machineId === m.id)).sort((a, b) => a.name.localeCompare(b.name, 'de', { numeric: true }));
   return html`<${Head} title=${day.name || 'Training'} back="/trainings" /><main>
     <p class="muted">${t.formatDay(date)}</p>
     <section><h2>Name</h2><${NameField} date=${date} /></section>
     <section><h2>Ort</h2><${PlaceField} date=${date} /></section>
-    ${day.entries.length > 0 && html`<section><h2>Eingetragen</h2><ul class="list trained">${day.entries.sort((a, b) => byName(machineName(a), machineName(b))).map((e) => html`<li key=${e.id}>
-      <a href=${`#/g/${e.machineId}/${date}`}><strong>${machineName(e)}</strong><span class="muted">${t.describe(t.doneSets(e))}</span></a></li>`)}</ul></section>`}
+    ${day.entries.length > 0 && html`<section><h2>Eingetragen</h2><ol class="list trained numbered">${day.entries.map((e) => html`<li key=${e.id}>
+      <a href=${`#/g/${e.machineId}/${date}`}><strong>${machineName(e)}</strong><span class="muted">${t.describe(t.doneSets(e))}</span></a></li>`)}</ol></section>`}
     ${date === t.isoDate() && usual.length > 0 && html`<section><h2>Beim letzten Mal „${day.name}“</h2>
       <ul class="list">${usual.map((m) => html`<${MachineRow} key=${m.id} machine=${m} />`)}</ul></section>`}
     <section><h2>Gerät eintragen</h2><div class="choice">
@@ -308,7 +307,9 @@ function Machine({ machine: m, date, today }) {
       const now = new Date();
       updateWorkout(date, { start: `${t.pad(now.getHours())}:${t.pad(now.getMinutes())}` });
     }
-    store.put('entries', { id, machineId: m.id, date, sets: next });
+    // Der erste abgehakte Satz bestimmt den Platz in der Reihenfolge des Trainings
+    const order = state.entries[id]?.order ?? (next.some((s) => s.done) ? Date.now() : null);
+    store.put('entries', { id, machineId: m.id, date, sets: next, ...(order != null && { order }) });
   };
   const change = (i, field, value) => {
     const now = current();
@@ -444,7 +445,7 @@ function More() {
     if (!file) return;
     try {
       const plan = applyImport(JSON.parse(await file.text()));
-      setMessage(`Übernommen. Neue Geräte: ${plan.machines.length}, neue Einträge: ${plan.entries.length}, ergänzte Trainings: ${plan.workouts.length}.`);
+      setMessage(`Übernommen. Neue Geräte: ${plan.machines.length}, neue oder ergänzte Einträge: ${plan.entries.length}, ergänzte Trainings: ${plan.workouts.length}.`);
     } catch (err) {
       setMessage(err instanceof SyntaxError ? 'Die Datei ist nicht lesbar.' : err.message);
     }

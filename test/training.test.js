@@ -88,3 +88,16 @@ test('Namen nach Häufigkeit vor den Vorgaben, Geräte vom letzten gleichnamigen
   assert.deepEqual(t.machinesLastTime(state, 'pull', '2026-01-09').map((y) => y.id), ['a']);
   assert.deepEqual(t.machinesLastTime(state, 'Arme', '2026-01-09'), []);
 });
+
+test('Reihenfolge im Training bleibt erhalten und wird beim Import ergänzt', () => {
+  const x = { ...e('2026-01-01', [50, 8]), order: 2 };
+  const y = { ...e('2026-01-01', [20, 8]), id: 'b_2026-01-01', machineId: 'b', order: 1 };
+  const machines = { a: m, b: { ...m, id: 'b', name: 'Zug' } };
+  const state = { machines, entries: { [x.id]: x, [y.id]: y }, workouts: {} };
+  assert.deepEqual(t.trainings(state)[0].entries.map((z) => z.machineId), ['b', 'a']);
+  const { order, ...plain } = x;
+  const changed = { ...plain, sets: [{ w: 55, r: 8, done: true }] };
+  const p = t.planImport({ app: 'trainingslog', machines: [m], entries: [x] }, { machines, entries: { [x.id]: changed }, workouts: {} });
+  assert.deepEqual(p.entries, [{ ...changed, order: 2 }]);
+  assert.equal(t.planImport({ app: 'trainingslog', machines: [m], entries: [x] }, { ...state, entries: { [x.id]: { ...x, order: 9 } } }).entries.length, 0);
+});
