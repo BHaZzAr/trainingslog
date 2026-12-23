@@ -91,23 +91,29 @@ export function trainings(state) {
 
 export const summary = (n) => `${n} ${n === 1 ? 'Gerät' : 'Geräte'}`;
 
-// Besuchte Orte, der häufigste zuerst, bei Gleichstand der zuletzt besuchte
-export function placesByUse(workouts) {
+// Bisherige Orte (place) oder Namen (name), der häufigste zuerst, bei Gleichstand der zuletzt benutzte
+export function byUse(workouts, field) {
   const uses = new Map();
-  for (const { place, date } of Object.values(workouts)) {
-    if (!place) continue;
-    const u = uses.get(place) ?? { place, count: 0, last: '' };
-    uses.set(place, { place, count: u.count + 1, last: date > u.last ? date : u.last });
+  for (const w of Object.values(workouts)) {
+    const value = w[field];
+    if (!value) continue;
+    const u = uses.get(value) ?? { value, count: 0, last: '' };
+    uses.set(value, { value, count: u.count + 1, last: w.date > u.last ? w.date : u.last });
   }
-  return [...uses.values()].sort((a, b) => b.count - a.count || b.last.localeCompare(a.last)).map((u) => u.place);
+  return [...uses.values()].sort((a, b) => b.count - a.count || b.last.localeCompare(a.last)).map((u) => u.value);
 }
 
 const DEFAULT_NAMES = ['Beine', 'Oberkörper', 'Push', 'Pull', 'Ganzkörper'];
-export function nameSuggestions(workouts) {
-  const names = new Map();
-  const used = Object.values(workouts).sort((a, b) => b.date.localeCompare(a.date)).map((w) => w.name);
-  for (const n of [...used, ...DEFAULT_NAMES]) if (n && !names.has(nameKey(n))) names.set(nameKey(n), n);
-  return [...names.values()].slice(0, 10);
+export function nameOptions(workouts) {
+  const used = byUse(workouts, 'name');
+  return [...used, ...DEFAULT_NAMES.filter((n) => !used.some((u) => nameKey(u) === nameKey(n)))];
+}
+
+// Geräte aus dem letzten Training mit demselben Namen
+export function machinesLastTime(state, name, date) {
+  if (!name) return [];
+  const last = trainings(state).find((x) => x.date < date && x.entries.length && nameKey(x.name) === nameKey(name));
+  return (last?.entries ?? []).map((e) => state.machines[e.machineId]);
 }
 
 // Verschiebt ein ganzes Training. null, wenn am Zieltag schon eins steht.

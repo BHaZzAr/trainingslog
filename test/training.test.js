@@ -57,7 +57,7 @@ test('Trainings fassen Geräte pro Tag zusammen und lassen sich verschieben', ()
 test('Orte nach Häufigkeit, Import ergänzt Ort und Beginn ohne Vorhandenes zu ändern', () => {
   const w = (date, place, name = '') => ({ id: date, date, name, place, start: '' });
   const list = [w('2026-01-01', 'A'), w('2026-01-02', 'B'), w('2026-01-03', 'B'), w('2026-01-04', 'C'), w('2026-01-05', '')];
-  assert.deepEqual(t.placesByUse(Object.fromEntries(list.map((x) => [x.id, x]))), ['B', 'C', 'A']);
+  assert.deepEqual(t.byUse(Object.fromEntries(list.map((x) => [x.id, x])), 'place'), ['B', 'C', 'A']);
   const state = { machines: {}, entries: {}, workouts: { '2026-01-01': { id: '2026-01-01', date: '2026-01-01', name: 'Push' } } };
   const p = t.planImport({ app: 'trainingslog', machines: [], entries: [], workouts: [{ date: '2026-01-01', name: 'Pull', place: 'A', start: '11:00' }] }, state);
   assert.deepEqual(p.workouts, [{ id: '2026-01-01', date: '2026-01-01', name: 'Push', place: 'A', start: '11:00' }]);
@@ -77,4 +77,14 @@ test('Sätze bis Versagen werden dokumentiert, zählen aber nicht für das Ziel'
   assert.deepEqual(t.startSets(m, null, only), [{ ...f, done: false }]);
   const p = t.planImport({ app: 'trainingslog', machines: [m], entries: [only] }, { machines: {}, entries: {}, workouts: {} });
   assert.deepEqual(p.entries[0].sets, [f]);
+});
+
+test('Namen nach Häufigkeit vor den Vorgaben, Geräte vom letzten gleichnamigen Training', () => {
+  const w = (date, name) => ({ id: date, date, name, place: '', start: '' });
+  const workouts = Object.fromEntries([w('2026-01-01', 'Pull'), w('2026-01-02', 'Arme'), w('2026-01-03', 'Pull')].map((x) => [x.id, x]));
+  assert.deepEqual(t.nameOptions(workouts), ['Pull', 'Arme', 'Beine', 'Oberkörper', 'Push', 'Ganzkörper']);
+  const x = e('2026-01-03', [50, 8]);
+  const state = { machines: { a: m }, entries: { [x.id]: x }, workouts };
+  assert.deepEqual(t.machinesLastTime(state, 'pull', '2026-01-09').map((y) => y.id), ['a']);
+  assert.deepEqual(t.machinesLastTime(state, 'Arme', '2026-01-09'), []);
 });

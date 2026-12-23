@@ -6,6 +6,7 @@ const listeners = new Set();
 export const subscribe = (fn) => (listeners.add(fn), () => listeners.delete(fn));
 const emit = () => listeners.forEach((fn) => fn());
 export const setError = (text) => { state.error = text; emit(); };
+export const setUpdate = () => { state.update = true; emit(); };
 
 let backend;
 

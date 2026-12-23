@@ -51,16 +51,18 @@ footer { position:fixed; bottom:0; left:0; right:0; max-width:34rem; margin:auto
 .inline { margin-top:1rem; } section > .link { margin-top:.75rem; padding:0; }
 @media (max-width:350px) { .stepper { grid-template-columns:30px minmax(0,1fr) 30px; } .num { font-size:1.05rem; } .set { gap:.35rem; } }
 .notice .row { margin-top:.6rem; }
-nav { display:grid; grid-template-columns:repeat(3,1fr); margin-top:.5rem; }
+nav { display:grid; grid-template-columns:repeat(4,1fr); margin-top:.5rem; }
 nav a { display:grid; place-items:center; min-height:48px; color:var(--muted); text-decoration:none; font-weight:600; border-top:3px solid transparent; }
 nav a[aria-current] { color:var(--ink); border-color:var(--pin); }
-.chips { display:flex; flex-wrap:wrap; gap:.5rem; margin-bottom:.6rem; }
-.chip { min-height:44px; padding:.4rem .9rem; border:1px solid var(--line); background:var(--card); font-weight:600; }
-.chip[aria-pressed=true] { background:var(--pin); border-color:var(--pin); color:var(--on-pin); }
 select { appearance:auto; }
-.place { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.5rem; }
+.choice { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.5rem; }
 .prompt { position:fixed; bottom:0; left:0; right:0; max-width:34rem; margin:auto; padding:.75rem 1rem calc(1rem + env(safe-area-inset-bottom)); background:var(--card); border-top:3px solid var(--pin); }
 .prompt-head { display:flex; align-items:center; justify-content:space-between; }
-.prompt .place select, .prompt .place input { background:var(--bg); }
+.prompt select, .prompt input { background:var(--bg); }
 .fail { display:grid; place-items:center; font-weight:600; color:var(--muted); }
 .wide { grid-column:1 / -1; }
+.choice .primary { width:auto; } a.secondary { display:grid; place-items:center; text-decoration:none; }
+svg.logo { width:44px; height:44px; fill:var(--pin); stroke:none; flex:none; }
+.today { background:var(--card); border-radius:12px; padding:1rem; } .today .big { font-size:1.35rem; } .today .primary { margin-top:1rem; }
+.more { display:inline-block; }
+.update { color:var(--ink); }
