@@ -64,6 +64,39 @@ export function daysAgo(date, today) {
 }
 export const formatDate = (date) => date.split('-').reverse().join('.');
 
+export const formatDay = (date) =>
+  new Date(`${date}T12:00`).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' });
+
+// Ein Training umfasst alle Geräte eines Tages. workouts enthält nur den Namen dazu.
+export function trainings(state) {
+  const days = {};
+  const day = (date) => (days[date] ??= { date, name: state.workouts[date]?.name ?? '', entries: [] });
+  for (const e of Object.values(state.entries)) if (doneSets(e).length && state.machines[e.machineId]) day(e.date).entries.push(e);
+  for (const w of Object.values(state.workouts)) if (w.name) day(w.date);
+  return Object.values(days).sort((a, b) => b.date.localeCompare(a.date));
+}
+
+export const summary = (n) => `${n} ${n === 1 ? 'Gerät' : 'Geräte'}`;
+
+const DEFAULT_NAMES = ['Beine', 'Oberkörper', 'Push', 'Pull', 'Ganzkörper'];
+export function nameSuggestions(workouts) {
+  const names = new Map();
+  const used = Object.values(workouts).sort((a, b) => b.date.localeCompare(a.date)).map((w) => w.name);
+  for (const n of [...used, ...DEFAULT_NAMES]) if (n && !names.has(nameKey(n))) names.set(nameKey(n), n);
+  return [...names.values()].slice(0, 10);
+}
+
+// Verschiebt ein ganzes Training. null, wenn am Zieltag schon eins steht.
+export function planMove(state, from, to) {
+  if (trainings(state).some((x) => x.date === to)) return null;
+  const old = Object.values(state.entries).filter((e) => e.date === from);
+  return {
+    remove: old.map((e) => e.id),
+    entries: old.map((e) => ({ ...e, id: entryId(e.machineId, to), date: to })),
+    workout: state.workouts[from] ? { ...state.workouts[from], id: to, date: to } : null,
+  };
+}
+
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0;
 const validId = (v) => typeof v === 'string' && /^[\w-]{1,80}$/.test(v);
 
@@ -94,5 +127,10 @@ export function planImport(data, state) {
     const sets = e.sets.map((s) => ({ w: isNum(s?.w) ? s.w : null, r: isNum(s?.r) ? s.r : null, done: s?.done === true && isNum(s.w) && isNum(s.r) }));
     entries.push({ id, machineId, date: e.date, sets });
   }
-  return { machines, entries };
+  const workouts = [];
+  for (const w of data.workouts ?? []) {
+    if (!/^\d{4}-\d\d-\d\d$/.test(w?.date) || typeof w.name !== 'string') throw new Error('Die Sicherung enthält ein beschädigtes Training.');
+    if (!state.workouts?.[w.date]?.name && w.name.trim()) workouts.push({ id: w.date, date: w.date, name: w.name.trim().slice(0, 40) });
+  }
+  return { machines, entries, workouts };
 }

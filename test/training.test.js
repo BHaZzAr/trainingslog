@@ -43,3 +43,13 @@ test('Import ergänzt Fehlendes und führt gleichnamige Geräte zusammen', () =>
   assert.deepEqual(p.entries.map((x) => x.id), ['x_2026-01-02']);
   assert.throws(() => t.planImport({ foo: 1 }, state));
 });
+
+test('Trainings fassen Geräte pro Tag zusammen und lassen sich verschieben', () => {
+  const x = { ...e('2026-01-01', [50, 8]) };
+  const y = { ...e('2026-01-03', [55, 8]) };
+  const state = { machines: { a: m }, entries: { [x.id]: x, [y.id]: y }, workouts: { '2026-01-01': { id: '2026-01-01', date: '2026-01-01', name: 'Beine' } } };
+  assert.deepEqual(t.trainings(state).map((d) => [d.date, d.name, d.entries.length]), [['2026-01-03', '', 1], ['2026-01-01', 'Beine', 1]]);
+  assert.equal(t.planMove(state, '2026-01-01', '2026-01-03'), null);
+  const p = t.planMove(state, '2026-01-01', '2026-01-02');
+  assert.deepEqual([p.remove, p.entries[0].id, p.workout.id], [['a_2026-01-01'], 'a_2026-01-02', '2026-01-02']);
+});

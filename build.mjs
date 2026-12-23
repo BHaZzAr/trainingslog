@@ -4,11 +4,12 @@ import { createHash } from 'node:crypto';
 import { cpSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 
 const emulator = process.argv.includes('--emulator');
-const out = emulator ? '.emu/site' : 'docs';
+const local = process.argv.includes('--local'); // ohne Firebase, zum Testen der Oberfläche
+const out = emulator ? '.emu/site' : local ? '.emu/local' : 'docs';
 rmSync(out, { recursive: true, force: true });
 await build({
   entryPoints: { app: 'src/app.js' }, outdir: out, bundle: true, splitting: true, format: 'esm',
-  minify: true, target: 'es2022', legalComments: 'none', define: { EMULATOR: String(emulator) },
+  minify: true, target: 'es2022', legalComments: 'none', define: { EMULATOR: String(emulator), LOCAL: String(local) },
 });
 cpSync('static', out, { recursive: true });
 writeFileSync(`${out}/.nojekyll`, '');

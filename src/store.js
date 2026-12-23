@@ -1,7 +1,7 @@
 import { firebaseConfig } from './config.js';
 
 // Zustand für die Oberfläche. Jede Änderung wird sofort hier sichtbar und danach gespeichert.
-export const state = { phase: 'loading', local: false, user: null, machines: {}, entries: {}, pending: false, error: null };
+export const state = { phase: 'loading', local: false, user: null, machines: {}, entries: {}, workouts: {}, pending: false, error: null };
 const listeners = new Set();
 export const subscribe = (fn) => (listeners.add(fn), () => listeners.delete(fn));
 const emit = () => listeners.forEach((fn) => fn());
@@ -26,12 +26,13 @@ export const resetPassword = (email) => backend.resetPassword(email);
 export const logout = () => backend.logout();
 
 const KEY = 'trainingslog';
+const KINDS = ['machines', 'entries', 'workouts'];
 
 // Daten aus der Zeit vor der Firebase-Anbindung, die noch in diesem Browser liegen
 export function testData() {
   try {
-    const { machines, entries } = JSON.parse(localStorage.getItem(KEY));
-    const data = { app: 'trainingslog', machines: Object.values(machines), entries: Object.values(entries) };
+    const { machines, entries, workouts = {} } = JSON.parse(localStorage.getItem(KEY));
+    const data = { app: 'trainingslog', machines: Object.values(machines), entries: Object.values(entries), workouts: Object.values(workouts) };
     return data.machines.length ? data : null;
   } catch { return null; }
 }
@@ -43,7 +44,7 @@ function localBackend() {
     catch { state.error = 'Die lokalen Daten konnten nicht gelesen werden.'; }
   };
   const save = () => {
-    try { localStorage.setItem(KEY, JSON.stringify({ machines: state.machines, entries: state.entries })); }
+    try { localStorage.setItem(KEY, JSON.stringify({ machines: state.machines, entries: state.entries, workouts: state.workouts })); }
     catch { state.error = 'Speichern hat nicht geklappt.'; }
   };
   read();
@@ -70,18 +71,18 @@ async function firebaseBackend(config) {
   A.onAuthStateChanged(auth, (user) => {
     stop.forEach((fn) => fn());
     stop = [];
-    Object.assign(state, { user, machines: {}, entries: {}, pending: false, phase: user ? 'loading' : 'login' });
+    Object.assign(state, { user, machines: {}, entries: {}, workouts: {}, pending: false, phase: user ? 'loading' : 'login' });
     emit();
     if (!user) return;
     const loaded = new Set();
     const pending = {};
-    stop = ['machines', 'entries'].map((kind) =>
+    stop = KINDS.map((kind) =>
       F.onSnapshot(F.collection(db, 'users', user.uid, kind), { includeMetadataChanges: true }, (snap) => {
         state[kind] = Object.fromEntries(snap.docs.map((d) => [d.id, { ...d.data(), id: d.id }]));
         pending[kind] = snap.metadata.hasPendingWrites;
         state.pending = Object.values(pending).some(Boolean);
         loaded.add(kind);
-        if (loaded.size === 2) state.phase = 'ready';
+        if (loaded.size === KINDS.length) state.phase = 'ready';
         emit();
       }, () => {
         state.phase = 'ready';
@@ -103,7 +104,7 @@ async function firebaseBackend(config) {
 
 export async function init() {
   const config = EMULATOR ? { apiKey: 'demo', projectId: 'demo-training', appId: 'demo' } : firebaseConfig;
-  try { backend = config ? await firebaseBackend(config) : localBackend(); }
+  try { backend = config && !LOCAL ? await firebaseBackend(config) : localBackend(); }
   catch { state.phase = 'failed'; }
   emit();
 }

@@ -33,6 +33,8 @@ function Page() {
   if (state.phase === 'login') return html`<${Login} />`;
   const [page, id, sub] = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
   if (page === 'neu') return html`<${MachineForm} key="neu" name=${id ?? ''} />`;
+  if (page === 'trainings') return html`<${Trainings} />`;
+  if (page === 't' && /^\d{4}-\d\d-\d\d$/.test(id ?? '') && id <= t.isoDate()) return html`<${Training} key=${id} date=${id} />`;
   if (page === 'mehr') return html`<${More} />`;
   if (page === 'g') {
     const machine = state.machines[id];
@@ -49,6 +51,11 @@ const Head = ({ title, back, children }) => html`<header>
   ${back != null && html`<a class="icon" href=${'#' + back} aria-label="Zurück"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" /></svg></a>`}
   <h1>${title}</h1>${children}
 </header>`;
+
+const Nav = ({ current, children }) => html`<footer>${children}<nav aria-label="Bereiche">
+  ${[['/', 'Geräte'], ['/trainings', 'Trainings'], ['/mehr', 'Mehr']].map(([path, label]) =>
+    html`<a key=${path} href=${'#' + path} aria-current=${current === path ? 'page' : undefined}>${label}</a>`)}
+</nav></footer>`;
 
 function Login() {
   const [message, setMessage] = useState('');
@@ -87,6 +94,7 @@ function applyImport(data) {
   const plan = t.planImport(data, state);
   plan.machines.forEach((m) => store.put('machines', m));
   plan.entries.forEach((e) => store.put('entries', e));
+  plan.workouts.forEach((w) => store.put('workouts', w));
   return plan;
 }
 
@@ -117,19 +125,83 @@ function Home() {
   };
   const trained = found.filter(isToday);
   const rest = found.filter((m) => !isToday(m));
+  const now = t.trainings(state).find((x) => x.date === today);
   const exact = all.some((m) => t.nameKey(m.name) === q);
-  return html`<${Head} title="Trainingslog"><a class="text" href="#/mehr">Mehr</a><//>
+  return html`<${Head} title="Trainingslog" />
   <main>
     ${state.local && html`<p class="notice">Testbetrieb: Deine Daten liegen nur in diesem Browser.</p>`}
     <${TestData} />
     ${state.pending && html`<p class="notice" role="status">Gespeichert auf diesem Gerät. Wird abgeglichen, sobald du Empfang hast.</p>`}
+    ${all.length > 0 && html`<ul class="list"><li><a href=${`#/t/${today}`}><strong>${now?.name || 'Training heute'}</strong>
+      <span class="muted">${now?.entries.length ? `Heute, ${t.summary(now.entries.length)}` : 'Heute noch kein Satz abgehakt'}${now?.name ? '' : '. Namen geben'}</span></a></li></ul>`}
     ${all.length > 0 && html`<input type="search" aria-label="Gerät suchen" placeholder="Gerät suchen" value=${query} onInput=${(e) => setQuery(e.target.value)} />`}
     ${!all.length && html`<div class="empty"><p>Leg dein erstes Gerät an. Am besten mit dem Namen, der im Studio draufsteht.</p></div>`}
     ${rest.length > 0 && html`${trained.length > 0 && html`<h2>Noch offen</h2>`}<ul class="list">${rest.map(row)}</ul>`}
     ${trained.length > 0 && html`<h2>Heute trainiert</h2><ul class="list trained">${trained.map(row)}</ul>`}
     ${all.length > 0 && !found.length && html`<p class="muted">Kein Gerät gefunden.</p>`}
   </main>
-  <footer><a class="primary" href=${'#/neu' + (q && !exact && !found.length ? '/' + encodeURIComponent(query.trim()) : '')}>${q && !found.length ? `„${query.trim()}“ anlegen` : 'Neues Gerät'}</a></footer>`;
+  <${Nav} current="/"><a class="primary" href=${'#/neu' + (q && !exact && !found.length ? '/' + encodeURIComponent(query.trim()) : '')}>${q && !found.length ? `„${query.trim()}“ anlegen` : 'Neues Gerät'}</a><//>`;
+}
+
+const DayPicker = ({ label, value, onPick }) => html`<label class="inline">${label}
+  <input type="date" value=${value} max=${t.isoDate()} onChange=${(e) => {
+    const day = e.target.value;
+    e.target.value = value ?? '';
+    if (day && day <= t.isoDate() && day !== value) onPick(day);
+  }} /></label>`;
+
+function Trainings() {
+  const days = t.trainings(state);
+  return html`<${Head} title="Trainings" /><main>
+    ${days.length ? html`<ul class="list">${days.map((d) => html`<li key=${d.date}><a href=${`#/t/${d.date}`}>
+      <strong>${d.name || 'Training ohne Namen'}</strong>
+      <span class="muted">${t.formatDay(d.date)}, ${t.summary(d.entries.length)}</span></a></li>`)}</ul>`
+      : html`<p class="muted">Sobald du einen Satz abhakst, erscheint hier dein Training.</p>`}
+    <${DayPicker} label="Training nachtragen" onPick=${(day) => go(`/t/${day}`)} />
+  </main><${Nav} current="/trainings" />`;
+}
+
+function Training({ date }) {
+  const [message, setMessage] = useState('');
+  const day = t.trainings(state).find((x) => x.date === date) ?? { name: '', entries: [] };
+  const machineName = (e) => state.machines[e.machineId].name;
+  const byName = (a, b) => a.localeCompare(b, 'de', { numeric: true });
+  const setName = (name) => (name ? store.put('workouts', { id: date, date, name }) : state.workouts[date] && store.remove('workouts', date));
+  const move = (to) => {
+    const plan = t.planMove(state, date, to);
+    if (!plan) return setMessage(`Am ${t.formatDate(to)} gibt es schon ein Training. Wähle einen anderen Tag.`);
+    // Erst am neuen Tag anlegen, dann am alten entfernen
+    plan.entries.forEach((e) => store.put('entries', e));
+    if (plan.workout) store.put('workouts', plan.workout);
+    plan.remove.forEach((id) => store.remove('entries', id));
+    if (plan.workout) store.remove('workouts', date);
+    location.replace(`#/t/${to}`);
+  };
+  const del = () => {
+    if (!confirm(`Training vom ${t.formatDate(date)} mit allen Sätzen löschen? Das kannst du nicht rückgängig machen.`)) return;
+    Object.values(state.entries).filter((e) => e.date === date).forEach((e) => store.remove('entries', e.id));
+    setName('');
+    go('/trainings');
+  };
+  const exists = day.entries.length > 0 || day.name;
+  const others = Object.values(state.machines).filter((m) => !day.entries.some((e) => e.machineId === m.id)).sort((a, b) => byName(a.name, b.name));
+  return html`<${Head} title=${day.name || 'Training'} back="/trainings" /><main>
+    <p class="muted">${t.formatDay(date)}</p>
+    <section><h2>Name</h2>
+      <div class="chips">${t.nameSuggestions(state.workouts).map((n) => html`<button key=${n} class="chip" aria-pressed=${day.name === n}
+        onClick=${() => setName(day.name === n ? '' : n)}>${n}</button>`)}</div>
+      <input aria-label="Eigener Name" placeholder="Eigener Name" maxlength="40" autocomplete="off" value=${day.name}
+        onChange=${(e) => setName(e.target.value.trim())} onKeyDown=${(e) => e.key === 'Enter' && e.target.blur()} /></section>
+    <section><h2>Geräte</h2>
+      ${day.entries.length > 0 && html`<ul class="list">${day.entries.sort((a, b) => byName(machineName(a), machineName(b))).map((e) => html`<li key=${e.id}>
+        <a href=${`#/g/${e.machineId}/${date}`}><strong>${machineName(e)}</strong><span class="muted">${t.describe(t.doneSets(e))}</span></a></li>`)}</ul>`}
+      ${others.length > 0 && html`<label class="inline">Gerät eintragen<select onChange=${(e) => e.target.value && go(`/g/${e.target.value}/${date}`)}>
+        <option value="">Auswählen</option>${others.map((m) => html`<option key=${m.id} value=${m.id}>${m.name}</option>`)}</select></label>`}
+    </section>
+    ${exists && html`<section><${DayPicker} label="Datum ändern" value=${date} onPick=${move} />
+      <p class="hint" role="alert">${message}</p>
+      <button class="link danger" onClick=${del}>Training löschen</button></section>`}
+  </main>`;
 }
 
 // Text bleibt beim Tippen unangetastet, übernommen wird beim Verlassen des Felds.
@@ -181,7 +253,7 @@ function Machine({ machine: m, date, today }) {
   const history = t.historyOf(state.entries, m.id).filter((e) => e.date !== date);
   const allDone = sets.length > 0 && sets.every((s) => s.done);
 
-  return html`<${Head} title=${m.name} back="/"><a class="text" href=${`#/g/${m.id}/bearbeiten`}>Bearbeiten</a><//>
+  return html`<${Head} title=${m.name} back=${date === today ? '/' : `/t/${date}`}><a class="text" href=${`#/g/${m.id}/bearbeiten`}>Bearbeiten</a><//>
   <main>
     ${date !== today && html`<p class="notice">Eintrag vom ${t.formatDate(date)}. <a href=${`#/g/${m.id}`}>Zu heute</a></p>`}
     ${m.note && html`<p class="note">${m.note}</p>`}
@@ -208,10 +280,9 @@ function Machine({ machine: m, date, today }) {
     <section>
       <h2>Verlauf</h2>
       ${history.length ? html`<ul class="list">${history.map((e) => html`<li key=${e.id}><a href=${`#/g/${m.id}/${e.date}`}>
-        <strong>${t.describe(t.doneSets(e))}</strong><span class="muted">${t.formatDate(e.date)}</span></a></li>`)}</ul>`
+        <strong>${t.describe(t.doneSets(e))}</strong><span class="muted">${[t.formatDate(e.date), state.workouts[e.date]?.name].filter(Boolean).join(', ')}</span></a></li>`)}</ul>`
         : html`<p class="muted">Hier erscheinen deine früheren Trainings.</p>`}
-      <label class="inline">Anderen Tag nachtragen
-        <input type="date" max=${today} onChange=${(e) => e.target.value && e.target.value <= today && go(`/g/${m.id}/${e.target.value}`)} /></label>
+      <${DayPicker} label="Anderen Tag nachtragen" onPick=${(day) => go(`/g/${m.id}/${day}`)} />
       ${state.entries[id] && html`<button class="link danger" onClick=${() => {
         if (confirm(`Eintrag vom ${t.formatDate(date)} löschen?`)) store.remove('entries', id);
       }}>Eintrag vom ${t.formatDate(date)} löschen</button>`}
@@ -264,7 +335,7 @@ function MachineForm({ machine, name }) {
 function More() {
   const [message, setMessage] = useState('');
   const download = () => {
-    const data = { app: 'trainingslog', version: 1, machines: Object.values(state.machines), entries: Object.values(state.entries) };
+    const data = { app: 'trainingslog', version: 1, machines: Object.values(state.machines), entries: Object.values(state.entries), workouts: Object.values(state.workouts) };
     const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }));
     Object.assign(document.createElement('a'), { href: url, download: `trainingslog-${t.isoDate()}.json` }).click();
     setTimeout(() => URL.revokeObjectURL(url), 10000);
@@ -275,7 +346,7 @@ function More() {
     if (!file) return;
     try {
       const plan = applyImport(JSON.parse(await file.text()));
-      setMessage(`Übernommen: ${plan.machines.length} neue Geräte und ${plan.entries.length} neue Einträge.`);
+      setMessage(`Übernommen: ${plan.machines.length} neue Geräte, ${plan.entries.length} neue Einträge und ${plan.workouts.length} Trainingsnamen.`);
     } catch (err) {
       setMessage(err instanceof SyntaxError ? 'Die Datei ist nicht lesbar.' : err.message);
     }
@@ -283,14 +354,14 @@ function More() {
   const logout = () => {
     if (!state.pending || confirm('Einige Einträge sind noch nicht abgeglichen. Trotzdem abmelden?')) store.logout();
   };
-  return html`<${Head} title="Mehr" back="/" /><main>
+  return html`<${Head} title="Mehr" /><main>
     <section><h2>Sicherung</h2>
       <p>Lade ab und zu eine Kopie deiner Daten herunter. Beim Einlesen wird nur ergänzt, was fehlt.</p>
       <div class="row"><button class="secondary" onClick=${download}>Herunterladen</button>
       <label class="secondary file">Einlesen<input type="file" accept="application/json,.json" onChange=${upload} /></label></div>
       <p role="status">${message}</p></section>
     ${!state.local && html`<section><h2>Konto</h2><p>${state.user.email}</p><button class="secondary" onClick=${logout}>Abmelden</button></section>`}
-  </main>`;
+  </main><${Nav} current="/mehr" />`;
 }
 
 render(html`<${App} />`, document.getElementById('app'));
