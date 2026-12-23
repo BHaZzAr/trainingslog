@@ -51,3 +51,4 @@ footer { position:fixed; bottom:0; left:0; right:0; max-width:34rem; margin:auto
 .hint { color:var(--danger); } .hint:not(:empty) { margin:.25rem 0 .75rem; }
 .inline { margin-top:1rem; } section > .link { margin-top:.75rem; padding:0; }
 @media (max-width:350px) { .stepper { grid-template-columns:30px minmax(0,1fr) 30px; } .num { font-size:1.05rem; } .set { gap:.35rem; } }
+.notice .row { margin-top:.6rem; }
