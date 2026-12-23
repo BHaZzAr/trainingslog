@@ -67,3 +67,7 @@ svg.logo { width:44px; height:44px; fill:var(--pin); stroke:none; flex:none; }
 .more { display:inline-block; }
 .update { color:var(--ink); }
 .numbered { counter-reset:n; } .numbered li { counter-increment:n; } .numbered strong::before { content:counter(n) ". "; }
+.section-head { display:flex; align-items:center; justify-content:space-between; } .section-head h2 { margin:0; }
+.sort-row { display:grid; grid-template-columns:minmax(0,1fr) 48px 48px; align-items:center; gap:.4rem; padding:.4rem .5rem .4rem 1rem; overflow-wrap:anywhere; }
+.sort-row button { display:grid; place-items:center; padding:0; border:1px solid var(--line); }
+.sort-row strong::after { content:none; }

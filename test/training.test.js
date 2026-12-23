@@ -101,3 +101,9 @@ test('Reihenfolge im Training bleibt erhalten und wird beim Import ergänzt', ()
   assert.deepEqual(p.entries, [{ ...changed, order: 2 }]);
   assert.equal(t.planImport({ app: 'trainingslog', machines: [m], entries: [x] }, { ...state, entries: { [x.id]: { ...x, order: 9 } } }).entries.length, 0);
 });
+
+test('Übungen verschieben, auch bei Einträgen ohne Reihenfolge', () => {
+  const list = [{ id: 'x' }, { id: 'y', order: 2 }, { id: 'z', order: 1700000000000 }];
+  assert.deepEqual(t.reorder(list, 2, -1), [{ id: 'x', order: 1 }, { id: 'z', order: 2 }, { id: 'y', order: 3 }]);
+  assert.deepEqual(t.reorder([{ id: 'x', order: 1 }, { id: 'y', order: 2 }, { id: 'z', order: 3 }], 0, 1), [{ id: 'y', order: 1 }, { id: 'x', order: 2 }]);
+});

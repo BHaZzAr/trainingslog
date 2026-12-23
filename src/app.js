@@ -233,6 +233,8 @@ function Trainings() {
 function Training({ date }) {
   const [message, setMessage] = useState('');
   const day = t.trainings(state).find((x) => x.date === date) ?? { ...t.emptyWorkout(date), ...state.workouts[date], entries: [] };
+  const [sorting, setSorting] = useState(false);
+  const shift = (index, step) => t.reorder(day.entries, index, step).forEach((e) => store.put('entries', e));
   const machineName = (e) => state.machines[e.machineId].name;
   const move = (to) => {
     const plan = t.planMove(state, date, to);
@@ -257,8 +259,13 @@ function Training({ date }) {
     <p class="muted">${t.formatDay(date)}</p>
     <section><h2>Name</h2><${NameField} date=${date} /></section>
     <section><h2>Ort</h2><${PlaceField} date=${date} /></section>
-    ${day.entries.length > 0 && html`<section><h2>Eingetragen</h2><ol class="list trained numbered">${day.entries.map((e) => html`<li key=${e.id}>
-      <a href=${`#/g/${e.machineId}/${date}`}><strong>${machineName(e)}</strong><span class="muted">${t.describe(t.doneSets(e))}</span></a></li>`)}</ol></section>`}
+    ${day.entries.length > 0 && html`<section><div class="section-head"><h2>Eingetragen</h2>
+      ${day.entries.length > 1 && html`<button class="link" aria-pressed=${sorting} onClick=${() => setSorting(!sorting)}>${sorting ? 'Fertig' : 'Reihenfolge ändern'}</button>`}</div>
+      <ol class="list trained numbered">${day.entries.map((e, i) => html`<li key=${e.id}>${sorting
+        ? html`<div class="sort-row"><strong>${machineName(e)}</strong>
+          <button aria-label=${`${machineName(e)} nach oben`} disabled=${i === 0} onClick=${() => shift(i, -1)}><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6" /></svg></button>
+          <button aria-label=${`${machineName(e)} nach unten`} disabled=${i === day.entries.length - 1} onClick=${() => shift(i, 1)}><svg viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6" /></svg></button></div>`
+        : html`<a href=${`#/g/${e.machineId}/${date}`}><strong>${machineName(e)}</strong><span class="muted">${t.describe(t.doneSets(e))}</span></a>`}</li>`)}</ol></section>`}
     ${date === t.isoDate() && usual.length > 0 && html`<section><h2>Beim letzten Mal „${day.name}“</h2>
       <ul class="list">${usual.map((m) => html`<${MachineRow} key=${m.id} machine=${m} />`)}</ul></section>`}
     <section><h2>Gerät eintragen</h2><div class="choice">

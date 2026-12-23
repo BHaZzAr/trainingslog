@@ -118,6 +118,15 @@ export function machinesLastTime(state, name, date) {
   return (last?.entries ?? []).map((e) => state.machines[e.machineId]);
 }
 
+// Rückt eine Übung im Training um step Plätze und gibt nur die geänderten Einträge zurück.
+// Später begonnene Übungen bekommen einen Zeitstempel und landen damit weiter am Ende.
+export function reorder(entries, index, step) {
+  const next = [...entries];
+  const [moved] = next.splice(index, 1);
+  next.splice(index + step, 0, moved);
+  return next.map((e, i) => ({ ...e, order: i + 1 })).filter((e) => entries.find((x) => x.id === e.id).order !== e.order);
+}
+
 // Verschiebt ein ganzes Training. null, wenn am Zieltag schon eins steht.
 export function planMove(state, from, to) {
   if (trainings(state).some((x) => x.date === to)) return null;
