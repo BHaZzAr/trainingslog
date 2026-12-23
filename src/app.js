@@ -98,7 +98,7 @@ function Login() {
 
 function updateWorkout(date, patch) {
   const next = { ...t.emptyWorkout(date), ...state.workouts[date], ...patch };
-  if (next.name || next.place || next.start) store.put('workouts', next);
+  if (next.name || next.place || next.start || next.end) store.put('workouts', next);
   else if (state.workouts[date]) store.remove('workouts', date);
 }
 
@@ -256,7 +256,7 @@ function Training({ date }) {
   const usual = t.machinesLastTime(state, day.name, date).filter((m) => !day.entries.some((e) => e.machineId === m.id));
   const others = Object.values(state.machines).filter((m) => !day.entries.some((e) => e.machineId === m.id)).sort((a, b) => a.name.localeCompare(b.name, 'de', { numeric: true }));
   return html`<${Head} title=${day.name || 'Training'} back="/trainings" /><main>
-    <p class="muted">${t.formatDay(date)}</p>
+    <div><p class="muted">${t.formatDay(date)}</p>${t.timeSpan(day) && html`<p class="big">${t.timeSpan(day)}</p>`}</div>
     <section><h2>Name</h2><${NameField} date=${date} /></section>
     <section><h2>Ort</h2><${PlaceField} date=${date} /></section>
     ${day.entries.length > 0 && html`<section><div class="section-head"><h2>Eingetragen</h2>
@@ -272,7 +272,8 @@ function Training({ date }) {
       <select aria-label="Gerät eintragen" disabled=${!others.length} onChange=${(e) => e.target.value && go(`/g/${e.target.value}/${date}`)}>
         <option value="">Gerät auswählen</option>${others.map((m) => html`<option key=${m.id} value=${m.id}>${m.name}</option>`)}</select>
       <a class="secondary" href=${`#/neu//${date}`}>Neues Gerät</a></div></section>
-    <label>Beginn<input type="time" value=${day.start} onChange=${(e) => updateWorkout(date, { start: e.target.value })} /></label>
+    <div class="pair"><label>Beginn<input type="time" value=${day.start} onChange=${(e) => updateWorkout(date, { start: e.target.value })} /></label>
+      <label>Ende<input type="time" value=${day.end} onChange=${(e) => updateWorkout(date, { end: e.target.value })} /></label></div>
     ${exists && html`<section><${DayPicker} label="Datum ändern" value=${date} onPick=${move} />
       <p class="hint" role="alert">${message}</p>
       <button class="link danger" onClick=${del}>Training löschen</button></section>`}
@@ -311,8 +312,7 @@ function Machine({ machine: m, date, today }) {
   const save = (next) => {
     setHint('');
     if (date === today && !state.workouts[date]?.start) {
-      const now = new Date();
-      updateWorkout(date, { start: `${t.pad(now.getHours())}:${t.pad(now.getMinutes())}` });
+      updateWorkout(date, { start: t.clock() });
     }
     // Der erste abgehakte Satz bestimmt den Platz in der Reihenfolge des Trainings
     const order = state.entries[id]?.order ?? (next.some((s) => s.done) ? Date.now() : null);
@@ -333,6 +333,8 @@ function Machine({ machine: m, date, today }) {
     if (!s.done && s.fail && s.w == null) return setHint('Trag zuerst das Gewicht ein.');
     if (!s.done && !s.fail && (s.w == null || !s.r)) return setHint('Trag zuerst Gewicht und Wiederholungen ein. Ohne Zusatzgewicht nimm 0 kg.');
     save(current().map((x, j) => (j === i ? { ...x, done: !x.done } : x)));
+    // Der zuletzt abgehakte Satz des Tages bestimmt das Ende des Trainings
+    if (!s.done && date === today) updateWorkout(date, { end: t.clock() });
   };
   const applyGoal = () => {
     const normal = current().filter((s) => !s.fail);

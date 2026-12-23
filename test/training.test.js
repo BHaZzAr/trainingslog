@@ -59,8 +59,8 @@ test('Orte nach Häufigkeit, Import ergänzt Ort und Beginn ohne Vorhandenes zu 
   const list = [w('2026-01-01', 'A'), w('2026-01-02', 'B'), w('2026-01-03', 'B'), w('2026-01-04', 'C'), w('2026-01-05', '')];
   assert.deepEqual(t.byUse(Object.fromEntries(list.map((x) => [x.id, x])), 'place'), ['B', 'C', 'A']);
   const state = { machines: {}, entries: {}, workouts: { '2026-01-01': { id: '2026-01-01', date: '2026-01-01', name: 'Push' } } };
-  const p = t.planImport({ app: 'trainingslog', machines: [], entries: [], workouts: [{ date: '2026-01-01', name: 'Pull', place: 'A', start: '11:00' }] }, state);
-  assert.deepEqual(p.workouts, [{ id: '2026-01-01', date: '2026-01-01', name: 'Push', place: 'A', start: '11:00' }]);
+  const p = t.planImport({ app: 'trainingslog', machines: [], entries: [], workouts: [{ date: '2026-01-01', name: 'Pull', place: 'A', start: '11:00', end: 'x' }] }, state);
+  assert.deepEqual(p.workouts, [{ id: '2026-01-01', date: '2026-01-01', name: 'Push', place: 'A', start: '11:00', end: '' }]);
 });
 
 test('Sätze bis Versagen werden dokumentiert, zählen aber nicht für das Ziel', () => {
@@ -106,4 +106,14 @@ test('Übungen verschieben, auch bei Einträgen ohne Reihenfolge', () => {
   const list = [{ id: 'x' }, { id: 'y', order: 2 }, { id: 'z', order: 1700000000000 }];
   assert.deepEqual(t.reorder(list, 2, -1), [{ id: 'x', order: 1 }, { id: 'z', order: 2 }, { id: 'y', order: 3 }]);
   assert.deepEqual(t.reorder([{ id: 'x', order: 1 }, { id: 'y', order: 2 }, { id: 'z', order: 3 }], 0, 1), [{ id: 'y', order: 1 }, { id: 'x', order: 2 }]);
+});
+
+test('Zeitraum und Dauer', () => {
+  assert.equal(t.timeSpan({ start: '11:00', end: '12:25' }), '11:00 bis 12:25 Uhr, 1 Std. 25 Min.');
+  assert.equal(t.duration('11:00', '13:00'), '2 Std.');
+  assert.equal(t.duration('11:00', '11:45'), '45 Min.');
+  assert.equal(t.duration('11:00', '11:00'), '0 Min.');
+  assert.equal(t.duration('23:30', '00:40'), '1 Std. 10 Min.');
+  assert.equal(t.timeSpan({ start: '11:00', end: '' }), 'Beginn 11:00 Uhr');
+  assert.equal(t.timeSpan({ start: '', end: '' }), '');
 });

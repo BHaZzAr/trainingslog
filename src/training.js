@@ -79,8 +79,24 @@ export const formatDate = (date) => date.split('-').reverse().join('.');
 export const formatDay = (date) =>
   new Date(`${date}T12:00`).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' });
 
-// Ein Training umfasst alle Geräte eines Tages. workouts enthält Name, Ort und Beginn dazu.
-export const emptyWorkout = (date) => ({ id: date, date, name: '', place: '', start: '' });
+// Ein Training umfasst alle Geräte eines Tages. workouts enthält Name, Ort, Beginn und Ende dazu.
+export const emptyWorkout = (date) => ({ id: date, date, name: '', place: '', start: '', end: '' });
+
+export const clock = (d = new Date()) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+
+// "11:00", "12:25" -> "1 Std. 25 Min.", auch über Mitternacht
+export function duration(start, end) {
+  if (!start || !end) return '';
+  const minutes = (time) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+  const total = (minutes(end) - minutes(start) + 1440) % 1440;
+  const [h, m] = [Math.floor(total / 60), total % 60];
+  return [h && `${h} Std.`, (m || !h) && `${m} Min.`].filter(Boolean).join(' ');
+}
+
+export function timeSpan({ start, end }) {
+  if (start && end) return `${start} bis ${end} Uhr, ${duration(start, end)}`;
+  return start ? `Beginn ${start} Uhr` : end ? `Ende ${end} Uhr` : '';
+}
 export function trainings(state) {
   const days = {};
   const day = (date) => (days[date] ??= { ...emptyWorkout(date), ...state.workouts[date], entries: [] });
@@ -139,6 +155,7 @@ export function planMove(state, from, to) {
 }
 
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+const validTime = (v) => (/^\d\d:\d\d$/.test(v ?? '') ? v : '');
 const validId = (v) => typeof v === 'string' && /^[\w-]{1,80}$/.test(v);
 
 // Sicherung prüfen und ermitteln, was davon noch fehlt. Vorhandenes bleibt unverändert.
@@ -177,15 +194,16 @@ export function planImport(data, state) {
   }
   const workouts = [];
   for (const w of data.workouts ?? []) {
-    if (!/^\d{4}-\d\d-\d\d$/.test(w?.date) || ![w.name, w.place, w.start].every((v) => v == null || typeof v === 'string')) throw new Error('Die Sicherung enthält ein beschädigtes Training.');
+    if (!/^\d{4}-\d\d-\d\d$/.test(w?.date) || ![w.name, w.place, w.start, w.end].every((v) => v == null || typeof v === 'string')) throw new Error('Die Sicherung enthält ein beschädigtes Training.');
     const old = { ...emptyWorkout(w.date), ...state.workouts?.[w.date] };
     const merged = {
       ...old,
       name: old.name || (w.name ?? '').trim().slice(0, 40),
       place: old.place || (w.place ?? '').trim().slice(0, 60),
-      start: old.start || (/^\d\d:\d\d$/.test(w.start ?? '') ? w.start : ''),
+      start: old.start || validTime(w.start),
+      end: old.end || validTime(w.end),
     };
-    if (['name', 'place', 'start'].some((k) => merged[k] !== old[k])) workouts.push(merged);
+    if (['name', 'place', 'start', 'end'].some((k) => merged[k] !== old[k])) workouts.push(merged);
   }
   return { machines, entries, workouts };
 }
