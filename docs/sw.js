@@ -1,5 +1,5 @@
 // Hält die App-Dateien offline bereit. __VERSION__ und __FILES__ setzt build.mjs ein.
-const CACHE = 'trainingslog-69887b9c0765';
+const CACHE = 'trainingslog-71fc2833ef9e';
 const FILES = ["./","app.js","chunk-WOT6VMZA.js","chunk-XJRO7ST4.js","icon-180.png","icon-192.png","icon-512.png","index.esm-IEPGSDXR.js","index.esm-XII45IMX.js","index.esm-XV4MGFLA.js","index.html","manifest.webmanifest","style.css"];
 self.addEventListener('install', (e) => e.waitUntil(
   caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));

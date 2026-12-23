@@ -58,3 +58,7 @@ nav a[aria-current] { color:var(--ink); border-color:var(--pin); }
 .chip { min-height:44px; padding:.4rem .9rem; border:1px solid var(--line); background:var(--card); font-weight:600; }
 .chip[aria-pressed=true] { background:var(--pin); border-color:var(--pin); color:var(--on-pin); }
 select { appearance:auto; }
+.place { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.5rem; }
+.prompt { position:fixed; bottom:0; left:0; right:0; max-width:34rem; margin:auto; padding:.75rem 1rem calc(1rem + env(safe-area-inset-bottom)); background:var(--card); border-top:3px solid var(--pin); }
+.prompt-head { display:flex; align-items:center; justify-content:space-between; }
+.prompt .place select, .prompt .place input { background:var(--bg); }

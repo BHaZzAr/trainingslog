@@ -53,3 +53,12 @@ test('Trainings fassen Geräte pro Tag zusammen und lassen sich verschieben', ()
   const p = t.planMove(state, '2026-01-01', '2026-01-02');
   assert.deepEqual([p.remove, p.entries[0].id, p.workout.id], [['a_2026-01-01'], 'a_2026-01-02', '2026-01-02']);
 });
+
+test('Orte nach Häufigkeit, Import ergänzt Ort und Beginn ohne Vorhandenes zu ändern', () => {
+  const w = (date, place, name = '') => ({ id: date, date, name, place, start: '' });
+  const list = [w('2026-01-01', 'A'), w('2026-01-02', 'B'), w('2026-01-03', 'B'), w('2026-01-04', 'C'), w('2026-01-05', '')];
+  assert.deepEqual(t.placesByUse(Object.fromEntries(list.map((x) => [x.id, x]))), ['B', 'C', 'A']);
+  const state = { machines: {}, entries: {}, workouts: { '2026-01-01': { id: '2026-01-01', date: '2026-01-01', name: 'Push' } } };
+  const p = t.planImport({ app: 'trainingslog', machines: [], entries: [], workouts: [{ date: '2026-01-01', name: 'Pull', place: 'A', start: '11:00' }] }, state);
+  assert.deepEqual(p.workouts, [{ id: '2026-01-01', date: '2026-01-01', name: 'Push', place: 'A', start: '11:00' }]);
+});

@@ -90,6 +90,41 @@ function Login() {
   </form></main>`;
 }
 
+function updateWorkout(date, patch) {
+  const next = { ...t.emptyWorkout(date), ...state.workouts[date], ...patch };
+  if (next.name || next.place || next.start) store.put('workouts', next);
+  else if (state.workouts[date]) store.remove('workouts', date);
+}
+
+function PlaceField({ date }) {
+  const places = t.placesByUse(state.workouts);
+  const [adding, setAdding] = useState(false);
+  const place = state.workouts[date]?.place ?? '';
+  const submit = (e) => {
+    e.preventDefault();
+    const name = e.target.elements.place.value.trim().replace(/\s+/g, ' ');
+    if (!name) return;
+    updateWorkout(date, { place: places.find((p) => t.nameKey(p) === t.nameKey(name)) ?? name });
+    setAdding(false);
+  };
+  if (adding || !places.length) return html`<form class="place" onSubmit=${submit}>
+    <input name="place" aria-label="Neuer Ort" placeholder="Neuer Ort" maxlength="60" autocomplete="off" />
+    <button class="secondary">Speichern</button></form>`;
+  return html`<div class="place"><select aria-label="Ort" value=${place} onChange=${(e) => updateWorkout(date, { place: e.target.value })}>
+    <option value="">Ort auswählen</option>${places.map((p) => html`<option key=${p} value=${p}>${p}</option>`)}</select>
+    <button class="secondary" onClick=${() => setAdding(true)}>Neuer Ort</button></div>`;
+}
+
+// Erscheint, sobald das heutige Training begonnen hat und noch kein Ort feststeht
+let placeSkipped = null;
+function PlacePrompt({ date }) {
+  const w = state.workouts[date];
+  const [, hide] = useState(false);
+  if (!w?.start || w.place || placeSkipped === date) return null;
+  return html`<aside class="prompt" aria-label="Ort des Trainings"><div class="prompt-head"><strong>Wo trainierst du?</strong>
+    <button class="link" onClick=${() => { placeSkipped = date; hide(true); }}>Später</button></div><${PlaceField} date=${date} /></aside>`;
+}
+
 function applyImport(data) {
   const plan = t.planImport(data, state);
   plan.machines.forEach((m) => store.put('machines', m));
@@ -133,7 +168,7 @@ function Home() {
     <${TestData} />
     ${state.pending && html`<p class="notice" role="status">Gespeichert auf diesem Gerät. Wird abgeglichen, sobald du Empfang hast.</p>`}
     ${all.length > 0 && html`<ul class="list"><li><a href=${`#/t/${today}`}><strong>${now?.name || 'Training heute'}</strong>
-      <span class="muted">${now?.entries.length ? `Heute, ${t.summary(now.entries.length)}` : 'Heute noch kein Satz abgehakt'}${now?.name ? '' : '. Namen geben'}</span></a></li></ul>`}
+      <span class="muted">${now?.entries.length ? `${now.start ? `Heute ab ${now.start} Uhr` : 'Heute'}, ${t.summary(now.entries.length)}` : 'Heute noch kein Satz abgehakt'}${now?.name ? '' : '. Namen geben'}</span></a></li></ul>`}
     ${all.length > 0 && html`<input type="search" aria-label="Gerät suchen" placeholder="Gerät suchen" value=${query} onInput=${(e) => setQuery(e.target.value)} />`}
     ${!all.length && html`<div class="empty"><p>Leg dein erstes Gerät an. Am besten mit dem Namen, der im Studio draufsteht.</p></div>`}
     ${rest.length > 0 && html`${trained.length > 0 && html`<h2>Noch offen</h2>`}<ul class="list">${rest.map(row)}</ul>`}
@@ -155,7 +190,7 @@ function Trainings() {
   return html`<${Head} title="Trainings" /><main>
     ${days.length ? html`<ul class="list">${days.map((d) => html`<li key=${d.date}><a href=${`#/t/${d.date}`}>
       <strong>${d.name || 'Training ohne Namen'}</strong>
-      <span class="muted">${t.formatDay(d.date)}, ${t.summary(d.entries.length)}</span></a></li>`)}</ul>`
+      <span class="muted">${[t.formatDay(d.date), d.start && `${d.start} Uhr`, d.place, t.summary(d.entries.length)].filter(Boolean).join(', ')}</span></a></li>`)}</ul>`
       : html`<p class="muted">Sobald du einen Satz abhakst, erscheint hier dein Training.</p>`}
     <${DayPicker} label="Training nachtragen" onPick=${(day) => go(`/t/${day}`)} />
   </main><${Nav} current="/trainings" />`;
@@ -163,10 +198,10 @@ function Trainings() {
 
 function Training({ date }) {
   const [message, setMessage] = useState('');
-  const day = t.trainings(state).find((x) => x.date === date) ?? { name: '', entries: [] };
+  const day = t.trainings(state).find((x) => x.date === date) ?? { ...t.emptyWorkout(date), ...state.workouts[date], entries: [] };
   const machineName = (e) => state.machines[e.machineId].name;
   const byName = (a, b) => a.localeCompare(b, 'de', { numeric: true });
-  const setName = (name) => (name ? store.put('workouts', { id: date, date, name }) : state.workouts[date] && store.remove('workouts', date));
+  const setName = (name) => updateWorkout(date, { name });
   const move = (to) => {
     const plan = t.planMove(state, date, to);
     if (!plan) return setMessage(`Am ${t.formatDate(to)} gibt es schon ein Training. Wähle einen anderen Tag.`);
@@ -180,10 +215,10 @@ function Training({ date }) {
   const del = () => {
     if (!confirm(`Training vom ${t.formatDate(date)} mit allen Sätzen löschen? Das kannst du nicht rückgängig machen.`)) return;
     Object.values(state.entries).filter((e) => e.date === date).forEach((e) => store.remove('entries', e.id));
-    setName('');
+    if (state.workouts[date]) store.remove('workouts', date);
     go('/trainings');
   };
-  const exists = day.entries.length > 0 || day.name;
+  const exists = day.entries.length > 0 || day.name || day.place;
   const others = Object.values(state.machines).filter((m) => !day.entries.some((e) => e.machineId === m.id)).sort((a, b) => byName(a.name, b.name));
   return html`<${Head} title=${day.name || 'Training'} back="/trainings" /><main>
     <p class="muted">${t.formatDay(date)}</p>
@@ -192,6 +227,8 @@ function Training({ date }) {
         onClick=${() => setName(day.name === n ? '' : n)}>${n}</button>`)}</div>
       <input aria-label="Eigener Name" placeholder="Eigener Name" maxlength="40" autocomplete="off" value=${day.name}
         onChange=${(e) => setName(e.target.value.trim())} onKeyDown=${(e) => e.key === 'Enter' && e.target.blur()} /></section>
+    <section><h2>Ort</h2><${PlaceField} date=${date} /></section>
+    <label>Beginn<input type="time" value=${day.start} onChange=${(e) => updateWorkout(date, { start: e.target.value })} /></label>
     <section><h2>Geräte</h2>
       ${day.entries.length > 0 && html`<ul class="list">${day.entries.sort((a, b) => byName(machineName(a), machineName(b))).map((e) => html`<li key=${e.id}>
         <a href=${`#/g/${e.machineId}/${date}`}><strong>${machineName(e)}</strong><span class="muted">${t.describe(t.doneSets(e))}</span></a></li>`)}</ul>`}
@@ -232,7 +269,14 @@ function Machine({ machine: m, date, today }) {
   const current = () => state.entries[id]?.sets ?? t.startSets(m, last);
   const sets = current();
   const target = t.goal(m, last);
-  const save = (next) => { setHint(''); store.put('entries', { id, machineId: m.id, date, sets: next }); };
+  const save = (next) => {
+    setHint('');
+    if (date === today && !state.workouts[date]?.start) {
+      const now = new Date();
+      updateWorkout(date, { start: `${t.pad(now.getHours())}:${t.pad(now.getMinutes())}` });
+    }
+    store.put('entries', { id, machineId: m.id, date, sets: next });
+  };
   const change = (i, field, value) => {
     const now = current();
     const old = now[i][field];
@@ -280,14 +324,14 @@ function Machine({ machine: m, date, today }) {
     <section>
       <h2>Verlauf</h2>
       ${history.length ? html`<ul class="list">${history.map((e) => html`<li key=${e.id}><a href=${`#/g/${m.id}/${e.date}`}>
-        <strong>${t.describe(t.doneSets(e))}</strong><span class="muted">${[t.formatDate(e.date), state.workouts[e.date]?.name].filter(Boolean).join(', ')}</span></a></li>`)}</ul>`
+        <strong>${t.describe(t.doneSets(e))}</strong><span class="muted">${[t.formatDate(e.date), state.workouts[e.date]?.name, state.workouts[e.date]?.place].filter(Boolean).join(', ')}</span></a></li>`)}</ul>`
         : html`<p class="muted">Hier erscheinen deine früheren Trainings.</p>`}
       <${DayPicker} label="Anderen Tag nachtragen" onPick=${(day) => go(`/g/${m.id}/${day}`)} />
       ${state.entries[id] && html`<button class="link danger" onClick=${() => {
         if (confirm(`Eintrag vom ${t.formatDate(date)} löschen?`)) store.remove('entries', id);
       }}>Eintrag vom ${t.formatDate(date)} löschen</button>`}
     </section>
-  </main>`;
+  </main>${date === today && html`<${PlacePrompt} date=${date} />`}`;
 }
 
 function MachineForm({ machine, name }) {
@@ -346,7 +390,7 @@ function More() {
     if (!file) return;
     try {
       const plan = applyImport(JSON.parse(await file.text()));
-      setMessage(`Übernommen: ${plan.machines.length} neue Geräte, ${plan.entries.length} neue Einträge und ${plan.workouts.length} Trainingsnamen.`);
+      setMessage(`Übernommen. Neue Geräte: ${plan.machines.length}, neue Einträge: ${plan.entries.length}, ergänzte Trainings: ${plan.workouts.length}.`);
     } catch (err) {
       setMessage(err instanceof SyntaxError ? 'Die Datei ist nicht lesbar.' : err.message);
     }
