@@ -1,0 +1,15 @@
+{
+  "name": "hotpot-einkaufsliste",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-01-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  // Keine Aufzeichnung von Anfragen, denn die Adressen enthalten die Listen-ID.
+  "observability": { "enabled": false },
+  "durable_objects": { "bindings": [{ "name": "LISTE", "class_name": "Liste" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Liste"] }],
+  "vars": {
+    // SHA-256 der gültigen Listen-IDs. Neue Einträge erzeugt „npm run neue-liste“.
+    "LISTEN": ["5bdf44c2be93fc5cdd4bac3850a3e1dd700e0aa3d87c2b3a9b86e3df75cfcf8f"]
+  }
+}

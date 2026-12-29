@@ -1,0 +1,14 @@
+{
+  "name": "hotpot-einkaufsliste",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "neue-liste": "node skripte/neue-liste.mjs",
+    "test": "node skripte/pruefung.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "^4.177.0"
+  }
+}

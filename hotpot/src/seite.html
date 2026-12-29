@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#B3261E">
+<meta name="format-detection" content="telephone=no">
+<title>Hotpot-Einkaufsliste</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23B3261E'/%3E%3Cpath d='M9 16.5l5 5 9-11' fill='none' stroke='%23fff' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style nonce="__NONCE__">
+:root {
+  color-scheme: light dark;
+  --rot: #B3261E; --rot-text: #B3261E; --grund: #FBF6F3; --flaeche: #fff;
+  --text: #241A18; --leise: #6B5B57; --linie: #E6DAD5; --gruen: #7BE0A0; --gelb: #FFD479;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --rot-text: #FFB4AB; --grund: #181211; --flaeche: #241C1A; --text: #F3E9E6; --leise: #BBA9A4; --linie: #3E312E; }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--grund); color: var(--text);
+  font: 1rem/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+button, input { font: inherit; color: inherit; }
+button { min-height: 44px; border: 0; border-radius: 10px; cursor: pointer; touch-action: manipulation; }
+:focus-visible { outline: 3px solid var(--rot-text); outline-offset: 2px; }
+.breit { max-width: 40rem; margin: 0 auto; padding: 0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); }
+
+.kopf { position: sticky; top: 0; z-index: 2; background: var(--grund); border-bottom: 1px solid var(--linie); }
+.rot { background: var(--rot); color: #fff; padding: calc(12px + env(safe-area-inset-top)) 0 12px; }
+h1 { font-size: 1.2rem; margin: 0; }
+#status { display: flex; align-items: center; gap: 7px; font-size: .85rem; margin: 2px 0 9px; }
+#status::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--gelb); flex: none; }
+#status.an::before { background: var(--gruen); }
+.fortschritt { display: flex; align-items: center; gap: 10px; font-size: .85rem; font-variant-numeric: tabular-nums; }
+progress { flex: 1; min-width: 0; height: 8px; appearance: none; -webkit-appearance: none; border: 0; border-radius: 4px; overflow: hidden; background: #ffffff4d; }
+progress::-webkit-progress-bar { background: #ffffff4d; }
+progress::-webkit-progress-value { background: #fff; border-radius: 4px; }
+progress::-moz-progress-bar { background: #fff; }
+
+.tabs { display: flex; }
+.tabs button {
+  flex: 1; min-width: 0; min-height: 54px; padding: 6px 2px; background: none; border-radius: 0;
+  border-bottom: 3px solid transparent; font-weight: 600; color: var(--leise);
+}
+.tabs button:focus-visible { outline-offset: -3px; }
+.tabs [aria-selected=true] { color: var(--rot-text); border-color: var(--rot-text); }
+.tabs small { display: block; font-weight: 400; font-size: .8rem; font-variant-numeric: tabular-nums; }
+
+main { padding-bottom: calc(100px + env(safe-area-inset-bottom)) !important; }
+#liste h2 { font-size: .9rem; margin: 20px 0 6px; color: var(--rot-text); }
+.zeile { display: flex; background: var(--flaeche); border: 1px solid var(--linie); border-radius: 10px; margin-bottom: 6px; }
+.zeile label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 7px 12px; cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.zeile input { flex: none; width: 24px; height: 24px; margin: 0; accent-color: var(--rot); }
+.zeile span { min-width: 0; overflow-wrap: anywhere; }
+.zeile small { display: block; color: var(--leise); font-size: .85rem; }
+.zeile.erledigt b { text-decoration: line-through; color: var(--leise); }
+.zeile b { font-weight: 600; }
+.zeile button { flex: none; width: 48px; background: none; color: var(--leise); font-size: 1.4rem; }
+#leer { color: var(--leise); text-align: center; margin: 32px 0; }
+#zuruecksetzen { display: block; width: 100%; margin-top: 24px; background: none; border: 1px solid var(--linie); color: var(--rot-text); }
+
+.fuss { position: fixed; inset: auto 0 0; z-index: 2; background: var(--flaeche); border-top: 1px solid var(--linie); padding: 8px 0 calc(8px + env(safe-area-inset-bottom)); }
+.fuss .breit, .knoepfe { display: flex; gap: 8px; }
+.fuss button, .knoepfe button { flex: 1; min-height: 48px; padding: 4px 8px; background: none; border: 1px solid var(--linie); }
+.fuss .haupt, .knoepfe .haupt { background: var(--rot); border-color: var(--rot); color: #fff; font-weight: 600; }
+#meldung { position: fixed; inset: auto 16px calc(80px + env(safe-area-inset-bottom)); z-index: 3; max-width: 26rem; margin: auto; display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 2px 6px 2px 16px; border-radius: 10px; background: #3A2D2A; color: #fff; }
+#meldung span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#meldung button { background: none; color: #FFB4AB; font-weight: 600; padding: 0 10px; }
+
+dialog { width: min(26rem, calc(100vw - 32px)); border: 0; border-radius: 16px; padding: 20px; background: var(--flaeche); color: var(--text); }
+dialog::backdrop { background: #0009; }
+dialog h2 { margin: 0 0 12px; font-size: 1.1rem; overflow-wrap: anywhere; }
+dialog label { display: block; margin-bottom: 12px; font-size: .9rem; }
+dialog input { display: block; width: 100%; min-height: 48px; margin-top: 4px; padding: 8px 12px; font-size: 1rem; border: 1px solid var(--leise); border-radius: 10px; background: var(--grund); }
+</style>
+</head>
+<body>
+<div class="kopf">
+  <header class="rot"><div class="breit">
+    <h1>Hotpot-Einkaufsliste</h1>
+    <div id="status" role="status">Verbinde …</div>
+    <div class="fortschritt"><progress id="balken" max="1" value="0" aria-label="Fortschritt aller Zutaten"></progress><span id="summe"></span></div>
+  </div></header>
+  <div class="tabs breit" role="tablist" id="tabs"></div>
+</div>
+<main class="breit" id="tafel" role="tabpanel">
+  <div id="liste"></div>
+  <p id="leer"></p>
+  <button id="zuruecksetzen">Alle Haken entfernen</button>
+</main>
+<div class="fuss"><div class="breit">
+  <button id="ausblenden" aria-pressed="false">Erledigtes ausblenden</button>
+  <button id="ergaenzen" class="haupt">Artikel ergänzen</button>
+</div></div>
+<div id="meldung" role="status" hidden><span></span><button>Rückgängig</button></div>
+
+<dialog id="neu" aria-labelledby="neu-titel"><form method="dialog">
+  <h2 id="neu-titel"></h2>
+  <label>Artikel<input id="neu-name" maxlength="80" required autocomplete="off" enterkeyhint="done"></label>
+  <label>Menge oder Hinweis (optional)<input id="neu-hinweis" maxlength="80" autocomplete="off" enterkeyhint="done"></label>
+  <div class="knoepfe"><button type="button" data-zu>Abbrechen</button><button class="haupt" value="ok">Ergänzen</button></div>
+</form></dialog>
+<dialog id="frage" aria-labelledby="frage-titel"><form method="dialog">
+  <h2 id="frage-titel">Alle Haken entfernen?</h2>
+  <p>Das gilt für alle drei Bereiche und auf allen Geräten.</p>
+  <div class="knoepfe"><button type="button" data-zu>Abbrechen</button><button class="haupt" value="ok">Haken entfernen</button></div>
+</form></dialog>
+
+<script nonce="__NONCE__">
+'use strict';
+const BEREICHE = { hl: 'Heng Long', ed: 'Edeka', zu: 'Zubehör' };
+const $ = (id) => document.getElementById(id);
+const pfad = location.pathname;
+
+// ---- Zustand ----
+// server: letzter bekannter Stand des Servers. offen: eigene, noch nicht bestätigte Änderungen.
+let server = {}, offen = {}, versatz = 0;
+let ansicht = { tab: 'hl', ausblenden: false };
+let geladen = false;
+
+const lesen = (name) => { try { return JSON.parse(localStorage.getItem(name + pfad)); } catch { return null; } };
+const schreiben = (name, wert) => { try { localStorage.setItem(name + pfad, JSON.stringify(wert)); } catch { /* Speicher gesperrt */ } };
+const sichern = () => schreiben('stand', { server, offen, versatz });
+
+const gespeichert = lesen('stand');
+if (gespeichert) { ({ server, offen, versatz } = gespeichert); geladen = true; }
+ansicht = { ...ansicht, ...lesen('ansicht') };
+
+const artikel = (id) => (offen[id] ? { ...server[id], ...offen[id] } : server[id]);
+const alle = () => Object.keys({ ...server, ...offen }).map(artikel)
+  .filter((a) => !a.geloescht).sort((a, b) => a.pos - b.pos || (a.id < b.id ? -1 : 1));
+
+function uebernehmen(a) {
+  server[a.id] = a;
+  if (offen[a.id]?.zeit <= a.zeit) delete offen[a.id];
+}
+
+function aendern(liste) {
+  for (const { id, ...neu } of liste) {
+    const alt = artikel(id);
+    // Serverzeit statt Geräteuhr, und immer jünger als der Stand, der gerade zu sehen war.
+    const zeit = Math.max(Date.now() + versatz, (alt?.zeit ?? 0) + 1);
+    offen[id] = { id, erledigt: alt?.erledigt ?? 0, geloescht: alt?.geloescht ?? 0, pos: alt?.pos ?? zeit, ...offen[id], ...neu, zeit };
+  }
+  sichern();
+  senden(liste.map((a) => offen[a.id]));
+  zeichnen();
+}
+
+// Zweiter Tab im selben Browser: dessen Änderungen übernehmen.
+addEventListener('storage', (e) => {
+  if (e.key !== 'stand' + pfad || !e.newValue) return;
+  const fremd = JSON.parse(e.newValue);
+  for (const a of Object.values(fremd.server)) if (!(server[a.id]?.zeit >= a.zeit)) uebernehmen(a);
+  for (const a of Object.values(fremd.offen)) if (!(artikel(a.id)?.zeit >= a.zeit)) offen[a.id] = a;
+  zeichnen();
+});
+
+// ---- Verbindung ----
+let ws = null, verbunden = false, pause = 500, neuTimer, wacheTimer;
+
+function senden(aenderungen) {
+  if (!verbunden || !aenderungen.length) return;
+  ws.send(JSON.stringify({ aenderungen }));
+  pruefen();
+}
+
+function verbinden() {
+  clearTimeout(neuTimer);
+  if (ws) return;
+  ws = new WebSocket(location.origin.replace(/^http/, 'ws') + pfad + '/ws');
+  ws.onmessage = (e) => empfangen(e.data);
+  ws.onclose = ws.onerror = trennen;
+  wacheTimer = setTimeout(trennen, 8000);
+}
+
+function trennen() {
+  clearTimeout(wacheTimer);
+  wacheTimer = null;
+  if (ws) {
+    ws.onmessage = ws.onclose = ws.onerror = null;
+    ws.close();
+    ws = null;
+  }
+  verbunden = false;
+  clearTimeout(neuTimer);
+  neuTimer = setTimeout(verbinden, pause * (0.7 + Math.random() * 0.6));
+  pause = Math.min(pause * 2, 8000);
+  zeichnen();
+}
+
+// Funklöcher melden sich nicht ab. Bleibt die Antwort aus, gilt die Verbindung als getrennt.
+function pruefen() {
+  if (!verbunden || wacheTimer) return;
+  ws.send('ping');
+  wacheTimer = setTimeout(trennen, 4000);
+}
+
+function empfangen(daten) {
+  clearTimeout(wacheTimer);
+  wacheTimer = null;
+  if (daten === 'pong') return;
+  const m = JSON.parse(daten);
+  if (m.voll) {
+    versatz = m.jetzt - Date.now();
+    server = {};
+    verbunden = geladen = true;
+    pause = 500;
+  }
+  for (const a of m.artikel ?? []) uebernehmen(a);
+  for (const b of m.bestaetigt ?? []) {
+    if (offen[b.id]?.zeit === b.zeit) delete offen[b.id];
+    if (b.artikel) uebernehmen(b.artikel);
+    else melden('Ein Artikel konnte nicht übernommen werden.');
+  }
+  sichern();
+  if (m.voll) senden(Object.values(offen));
+  zeichnen();
+}
+
+const wecken = () => {
+  if (document.visibilityState !== 'visible') return;
+  pause = 500;
+  if (verbunden) pruefen(); else verbinden();
+};
+addEventListener('online', wecken);
+addEventListener('pageshow', wecken);
+document.addEventListener('visibilitychange', wecken);
+addEventListener('offline', () => { if (ws) trennen(); });
+setInterval(pruefen, 10000);
+
+// ---- Anzeige ---- Texte gelangen nur über textContent in die Seite.
+function el(tag, klasse, ...kinder) {
+  const e = document.createElement(tag);
+  if (klasse) e.className = klasse;
+  e.append(...kinder);
+  return e;
+}
+
+const tabs = Object.entries(BEREICHE).map(([schluessel, name]) => {
+  const zahl = el('small');
+  const knopf = el('button', '', name, zahl);
+  knopf.setAttribute('role', 'tab');
+  knopf.setAttribute('aria-controls', 'tafel');
+  knopf.id = 'tab-' + schluessel;
+  knopf.onclick = () => { ansicht.tab = schluessel; schreiben('ansicht', ansicht); zeichnen(); scrollTo(0, 0); };
+  $('tabs').append(knopf);
+  return { schluessel, knopf, zahl };
+});
+$('tabs').onkeydown = (e) => {
+  const schritt = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+  if (!schritt) return;
+  const ziel = tabs[(tabs.findIndex((t) => t.schluessel === ansicht.tab) + schritt + tabs.length) % tabs.length].knopf;
+  ziel.click();
+  ziel.focus();
+};
+
+// Zeilen bleiben beim Aktualisieren dieselben Elemente, sonst gingen Berührungen verloren.
+const elemente = new Map();
+function zeile(a) {
+  let z = elemente.get(a.id);
+  if (!z) {
+    const haken = el('input'), name = el('b'), hinweis = el('small');
+    haken.type = 'checkbox';
+    z = el('div', 'zeile', el('label', '', haken, el('span', '', name, hinweis)));
+    haken.onchange = () => aendern([{ id: a.id, erledigt: haken.checked ? 1 : 0 }]);
+    if (a.eigen) {
+      const weg = el('button', '', '×');
+      weg.setAttribute('aria-label', a.name + ' löschen');
+      weg.onclick = () => {
+        aendern([{ id: a.id, geloescht: 1 }]);
+        melden(`„${a.name}“ gelöscht`, () => aendern([{ id: a.id, geloescht: 0 }]));
+      };
+      z.append(weg);
+    }
+    name.textContent = a.name;
+    hinweis.textContent = a.hinweis;
+    hinweis.hidden = !a.hinweis;
+    z.haken = haken;
+    elemente.set(a.id, z);
+  }
+  z.haken.checked = !!a.erledigt;
+  z.classList.toggle('erledigt', !!a.erledigt);
+  return z;
+}
+function ueberschrift(text) {
+  const schluessel = 'h:' + text;
+  if (!elemente.has(schluessel)) elemente.set(schluessel, el('h2', '', text));
+  return elemente.get(schluessel);
+}
+
+function zeichnen() {
+  const liste = alle();
+  const zaehlen = (teil) => [teil.filter((a) => a.erledigt).length, teil.length];
+
+  for (const { schluessel, knopf, zahl } of tabs) {
+    const [x, y] = zaehlen(liste.filter((a) => a.bereich === schluessel));
+    zahl.textContent = `${x} von ${y}`;
+    const aktiv = schluessel === ansicht.tab;
+    knopf.setAttribute('aria-selected', aktiv);
+    knopf.tabIndex = aktiv ? 0 : -1;
+  }
+  $('tafel').setAttribute('aria-labelledby', 'tab-' + ansicht.tab);
+
+  const [x, y] = zaehlen(liste.filter((a) => a.bereich !== 'zu'));
+  $('balken').max = y || 1;
+  $('balken').value = x;
+  $('summe').textContent = `${x} von ${y} Zutaten`;
+
+  const soll = [];
+  let gruppe;
+  for (const a of liste) {
+    if (a.bereich !== ansicht.tab || (ansicht.ausblenden && a.erledigt)) continue;
+    if (a.gruppe !== gruppe) soll.push(ueberschrift(gruppe = a.gruppe));
+    soll.push(zeile(a));
+  }
+  const halter = $('liste'), behalten = new Set(soll);
+  for (const kind of [...halter.children]) if (!behalten.has(kind)) kind.remove();
+  soll.forEach((e, i) => { if (halter.children[i] !== e) halter.insertBefore(e, halter.children[i] ?? null); });
+
+  $('leer').hidden = soll.length > 0;
+  $('leer').textContent = geladen ? 'Hier ist alles erledigt.' : 'Die Liste wird geladen …';
+  $('ausblenden').textContent = ansicht.ausblenden ? 'Erledigtes anzeigen' : 'Erledigtes ausblenden';
+  $('ausblenden').setAttribute('aria-pressed', ansicht.ausblenden);
+  $('zuruecksetzen').hidden = !liste.some((a) => a.erledigt);
+  $('ergaenzen').disabled = !geladen;
+
+  const n = Object.keys(offen).length;
+  const wartet = n === 1 ? ', 1 Änderung wartet' : n ? `, ${n} Änderungen warten` : '';
+  const status = verbunden ? (n ? 'Verbunden, wird abgeglichen …' : 'Verbunden')
+    : (navigator.onLine && !wartet && ws ? 'Verbinde …' : 'Keine Verbindung' + wartet);
+  if ($('status').textContent !== status) $('status').textContent = status;
+  $('status').classList.toggle('an', verbunden);
+}
+
+let meldungTimer;
+function melden(text, rueckgaengig) {
+  const [span, knopf] = $('meldung').children;
+  span.textContent = text;
+  knopf.hidden = !rueckgaengig;
+  knopf.onclick = () => { $('meldung').hidden = true; rueckgaengig(); };
+  $('meldung').hidden = false;
+  clearTimeout(meldungTimer);
+  meldungTimer = setTimeout(() => { $('meldung').hidden = true; }, 6000);
+}
+
+// ---- Bedienung ----
+for (const knopf of document.querySelectorAll('[data-zu]')) knopf.onclick = () => knopf.closest('dialog').close('');
+
+$('ausblenden').onclick = () => { ansicht.ausblenden = !ansicht.ausblenden; schreiben('ansicht', ansicht); zeichnen(); };
+
+$('ergaenzen').onclick = () => {
+  $('neu').returnValue = $('neu-name').value = $('neu-hinweis').value = '';
+  $('neu-titel').textContent = `Artikel für ${BEREICHE[ansicht.tab]}`;
+  $('neu').showModal();
+  $('neu-name').focus();
+};
+$('neu').onclose = () => {
+  const name = $('neu-name').value.trim();
+  if ($('neu').returnValue !== 'ok' || !name) return;
+  const id = 'neu-' + [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
+  aendern([{ id, bereich: ansicht.tab, gruppe: 'Ergänzt', name, hinweis: $('neu-hinweis').value.trim(), eigen: 1 }]);
+  elemente.get(id)?.scrollIntoView({ block: 'center' });
+};
+
+$('zuruecksetzen').onclick = () => { $('frage').returnValue = ''; $('frage').showModal(); };
+$('frage').onclose = () => {
+  if ($('frage').returnValue === 'ok') aendern(alle().filter((a) => a.erledigt).map((a) => ({ id: a.id, erledigt: 0 })));
+};
+
+zeichnen();
+verbinden();
+navigator.serviceWorker?.register('/sw.js').then(async () => {
+  // Der erste Aufruf läuft am Service Worker vorbei, daher die Seite einmal selbst ablegen.
+  const speicher = await caches.open('hotpot-v1');
+  if (!(await speicher.match(location.href))) {
+    const antwort = await fetch(location.href);
+    if (antwort.ok) await speicher.put(location.href, antwort);
+  }
+}).catch(() => {});
+</script>
+</body>
+</html>
